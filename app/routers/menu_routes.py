@@ -8,7 +8,7 @@ import asyncio
 from pathlib import Path
 from typing import List, Optional, Dict, Any, Union
 from fastapi import APIRouter, UploadFile, File, Form, HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from starlette.background import BackgroundTask
 from pydantic import BaseModel, Field
 import openpyxl
@@ -807,11 +807,12 @@ class ItemToDescribe(BaseModel):
     index: int
     name: str
     category_name: Optional[str] = "General"
-    veg: Optional[str] = "yes"
+    veg: Optional[Union[str, bool, int]] = "yes"
     description: Optional[str] = ""
 
 class GenerateDescriptionsPayload(BaseModel):
     items: List[ItemToDescribe]
+    api_key: Optional[str] = None
 
 class SingleDescriptionOutput(BaseModel):
     index: int = Field(description="The matching item index from the request")
@@ -1027,6 +1028,147 @@ def extract_spreadsheet_chunks(file_path: Path, max_rows_per_chunk: int = 70) ->
 
     return []
 
+class IncrementalJsonArrayParser:
+    """
+    Incrementally extracts complete JSON objects from a streaming JSON array
+    such as {"items": [ {...}, {...} ]} or {"descriptions": [ {...}, {...} ]}.
+    Handles nested objects, escaped quotes, strings with braces, and arbitrary chunking.
+    """
+    def __init__(self, array_key: str = "items"):
+        self.array_key = array_key
+        self.in_array = False
+        self.in_string = False
+        self.escape_next = False
+        self.depth = 0
+        self.current_obj_chars = []
+        self.key_search_buffer = ""
+
+    def feed(self, chunk: str) -> List[Dict[str, Any]]:
+        results = []
+        for ch in chunk:
+            if not self.in_array:
+                self.key_search_buffer += ch
+                if len(self.key_search_buffer) > 200:
+                    self.key_search_buffer = self.key_search_buffer[-200:]
+                target_key = f'"{self.array_key}"'
+                if target_key in self.key_search_buffer:
+                    idx = self.key_search_buffer.find(target_key)
+                    after_key = self.key_search_buffer[idx + len(target_key):]
+                    if "[" in after_key:
+                        self.in_array = True
+                        self.key_search_buffer = ""
+                continue
+
+            # Inside the array
+            if self.in_string:
+                self.current_obj_chars.append(ch)
+                if self.escape_next:
+                    self.escape_next = False
+                elif ch == '\\':
+                    self.escape_next = True
+                elif ch == '"':
+                    self.in_string = False
+                continue
+
+            if ch == '"':
+                self.in_string = True
+                if self.depth > 0:
+                    self.current_obj_chars.append(ch)
+                continue
+
+            if ch == '{':
+                self.depth += 1
+                self.current_obj_chars.append(ch)
+                continue
+
+            if ch == '}':
+                self.depth -= 1
+                self.current_obj_chars.append(ch)
+                if self.depth == 0:
+                    obj_str = "".join(self.current_obj_chars).strip()
+                    self.current_obj_chars = []
+                    if obj_str:
+                        try:
+                            parsed = json.loads(obj_str)
+                            if isinstance(parsed, dict):
+                                results.append(parsed)
+                        except Exception:
+                            pass
+                continue
+
+            if self.depth > 0:
+                self.current_obj_chars.append(ch)
+            elif ch == ']':
+                self.in_array = False
+                break
+
+        return results
+
+def process_single_extracted_item(item: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """
+    Standardizes a single raw item extracted from Gemini:
+    - Resolves category ID & name against category taxonomy
+    - Normalizes veg/non-veg dietary flag
+    - Formats variation options and delta pricing
+    - Extracts embedded add-ons from descriptions
+    - Splits distinct protein or mixed dietary choices into individual items
+    """
+    c_id = str(item.get("category_id") or "").strip()
+    c_name = str(item.get("category_name") or "").strip()
+    dish_name = str(item.get("name") or "").strip()
+
+    # Verify or find Category ID if missing or unrecognized
+    if not c_id or c_id not in category_service.categories.values():
+        matched_id, matched_name = category_service.find_match(dish_name)
+        if not matched_id and c_name:
+            matched_id, matched_name = category_service.find_match(c_name)
+        if matched_id:
+            c_id = matched_id
+            c_name = matched_name
+
+    veg_raw = str(item.get("veg", "yes")).lower()
+    is_veg = "yes" if veg_raw in ["yes", "true", "1", "veg"] else "no"
+
+    # Format variations
+    vars_list = item.get("variations", [])
+    formatted_vars = []
+    generic_placeholders = [
+        "variation", "variations", "group", "group 1", "default", "options", "option",
+        "none", "portion", "add-on", "add-ons", "addon", "addons", "add on", "add ons", ""
+    ]
+    for v in vars_list:
+        if isinstance(v, dict) and "values" in v and len(v["values"]) > 0:
+            raw_grp_name = str(v.get("name", "")).strip()
+            clean_grp_name = raw_grp_name.title() if (raw_grp_name and raw_grp_name.lower() not in generic_placeholders) else "Portion Size"
+            formatted_vars.append({
+                "name": clean_grp_name,
+                "type": v.get("type", "single"),
+                "min": str(v.get("min", "0")),
+                "max": str(v.get("max", "0")),
+                "required": str(v.get("required", "off")),
+                "values": [
+                    {"label": str(opt.get("label", "")), "optionPrice": str(opt.get("optionPrice", "0"))}
+                    for opt in v.get("values", [])
+                ]
+            })
+
+    single_item = {
+        "name": dish_name,
+        "description": item.get("description", ""),
+        "price": float(item.get("price", 0.0) or 0.0),
+        "category_name": c_name or "General",
+        "category_id": c_id,
+        "veg": is_veg,
+        "variations": formatted_vars
+    }
+
+    # Extract any add-ons embedded in description & apply delta pricing
+    single_item = process_item_addons(single_item)
+    single_item = normalize_variation_deltas(single_item)
+
+    # Split distinct protein/dietary variations into individual items
+    return split_protein_and_dietary_items([single_item])
+
 def call_gemini_extraction(contents: list, candidate_models: list, override_key: Optional[str] = None) -> Optional[list]:
     """
     Executes Gemini extraction using:
@@ -1140,12 +1282,12 @@ async def extract_menu_items(
         # Resilient multi-tier candidate cascade with exponential backoff for transient 503 spikes
         candidate_models = [
             "gemini-3.5-flash-lite",
-            "gemini-3.6-flash",
-            "gemini-3.7-flash",
-            "gemini-3.5-flash",
-            "gemini-3.8-flash",
             "gemini-3.1-flash-lite",
-            "gemini-flash-latest"
+            "gemini-3.5-flash",
+            "gemini-3.6-flash",
+            "gemini-flash-latest",
+            "gemini-3.7-flash",
+            "gemini-3.8-flash"
         ]
 
         extracted_data = []
@@ -1464,6 +1606,357 @@ Format strictly according to the requested JSON schema.
             "items": []
         }
 
+@router.post("/extract-stream")
+async def extract_menu_stream(
+    menu_file: Optional[UploadFile] = File(None),
+    file: Optional[UploadFile] = File(None),
+    api_key: Optional[str] = Form(None)
+):
+    """
+    Live streaming menu extraction endpoint using Server-Sent Events (SSE).
+    Streams extracted dishes row-by-row in real-time as Gemini reads the menu document.
+    Accepts 'menu_file' or 'file' for maximum compatibility.
+    """
+    upload_file = menu_file or file
+    if not upload_file:
+        raise HTTPException(
+            status_code=400,
+            detail="No menu file uploaded. Form field 'menu_file' or 'file' is required."
+        )
+
+    filename = upload_file.filename or "uploaded_menu"
+    ext = Path(filename).suffix.lower()
+
+    if ext not in [".pdf", ".png", ".jpg", ".jpeg", ".webp", ".xlsx", ".xls", ".csv"]:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported file format: {ext}. Please upload a PDF, Image (PNG/JPG/WEBP), or Spreadsheet (XLSX/CSV)."
+        )
+
+    unique_id = uuid.uuid4().hex[:8]
+    saved_filename = f"{unique_id}_{filename}"
+    saved_path = settings.UPLOAD_DIR / saved_filename
+
+    with open(saved_path, "wb") as buffer:
+        shutil.copyfileobj(upload_file.file, buffer)
+
+    async def sse_event_generator():
+        try:
+            if api_key and api_key.strip():
+                raw_key = api_key.strip()
+                key_id = "custom"
+                key_label = "Custom Request Key"
+            else:
+                raw_key, key_id, key_label = key_manager.get_next_key()
+
+            if not raw_key:
+                yield f"data: {json.dumps({'type': 'no_key', 'message': 'No Gemini API key available. Please configure a key in Key Pool Manager.'})}\n\n"
+                return
+
+            from google import genai
+            from google.genai import types
+
+            client = genai.Client(api_key=raw_key)
+
+            candidate_models = [
+                "gemini-3.5-flash-lite",
+                "gemini-3.1-flash-lite",
+                "gemini-3.5-flash",
+                "gemini-3.6-flash",
+                "gemini-flash-latest",
+                "gemini-3.7-flash",
+                "gemini-3.8-flash"
+            ]
+
+            taxonomy_prompt = category_service.get_taxonomy_prompt(max_items=120)
+            is_spreadsheet = ext in [".xlsx", ".xls", ".csv"]
+            all_streamed_items = []
+
+            if is_spreadsheet:
+                spreadsheet_chunks = extract_spreadsheet_chunks(saved_path, max_rows_per_chunk=70)
+                if not spreadsheet_chunks:
+                    yield f"data: {json.dumps({'type': 'done', 'total': 0, 'message': 'Spreadsheet contained no readable rows.'})}\n\n"
+                    return
+
+                yield f"data: {json.dumps({'type': 'start', 'mode': 'spreadsheet', 'total_chunks': len(spreadsheet_chunks)})}\n\n"
+
+                for idx, (s_name, chunk_text) in enumerate(spreadsheet_chunks):
+                    pct = int((idx / len(spreadsheet_chunks)) * 80) + 10
+                    yield f"data: {json.dumps({'type': 'progress', 'percent': pct, 'message': f'Analyzing {s_name} (Chunk {idx + 1}/{len(spreadsheet_chunks)})...'})}\n\n"
+
+                    sheet_prompt = f"""You are a world-class restaurant menu digitization expert.
+Examine this restaurant menu spreadsheet text carefully and extract EVERY dish, drink, beverage, or food item into structured data.
+
+### TARGET CATEGORY TAXONOMY:
+{taxonomy_prompt}
+
+### CRITICAL RULES FOR SPREADSHEET EXTRACTION (APPLIES TO ALL SPREADSHEETS):
+1. MULTI-ROW VARIANT CONSOLIDATION:
+   - In menu spreadsheets, the same dish often appears on multiple consecutive rows with different variant names (e.g. 'Chicken Dum Biryani' listed on one row as 'Quarter' for 209, and on the next row as 'Half' for 249).
+   - You MUST consolidate rows sharing the same dish name into ONE single food item!
+   - Set the main item 'price' to the LOWEST price among all its variants (e.g. 209).
+   - In variations, set the lowest option delta to '0' (optionPrice: "0"), and all other options to the price difference (e.g. Half: 249 - 209 = optionPrice: "40").
+   - If variant_name is the same as the dish name (e.g. 'Veg Biryani' with variant 'Veg Biryani'), it has NO variations -> set variations to empty list [].
+
+2. DELTA PRICING RULE FOR ALL VARIATIONS (MANDATORY & UNIVERSAL):
+   - For ANY item with variations/sizes/flavors, set the main item 'price' to the LOWEST price among all its variations.
+   - Formula: optionPrice = (variation_actual_price - base_price).
+   - NEVER enter full price in variation options.
+
+3. DIETARY CLASSIFICATION:
+   - If the spreadsheet has a 'Dietary Type' or 'Type' column (e.g. 'Veg', 'Non-Veg'), use it directly!
+   - If the spreadsheet does NOT have a dietary column, classify based on ingredients:
+     * 'veg' to 'yes' if vegetarian (vegetables, paneer, mushroom, dal, rice, noodles, cheese, fruits).
+     * 'veg' to 'no' if it contains chicken, meat, mutton, egg, fish, prawns, or seafood.
+   - An item MUST NEVER mix Veg and Non-Veg variations. If a dish lists both, extract them as separate food items!
+
+4. CATEGORY MATCHING:
+   - Match each dish to the closest category from the TARGET CATEGORY TAXONOMY above.
+   - Return the exact matching 'category_id' (e.g. '76') and 'category_name'.
+
+5. DESCRIPTIONS:
+   - If the spreadsheet row contains a description, preserve it. If blank, set description to "".
+
+6. VARIATION GROUP TITLE DETERMINATION (CRITICAL):
+   - You MUST analyze the dish context and variant options to determine an accurate, human-understandable variation title in Title Case (1 to 3 words).
+   - Examples based on culinary context:
+     * Cooking methods (Steamed, Fried, Tandoori) -> name="Cooking Style"
+     * Piece counts (6 Pcs, 12 Pcs, 1 Pc, 2 Pc) -> name="Piece Count" or "Quantity"
+     * Sizes/Portions (Half, Full, Regular, Large, 250ml) -> name="Portion Size" or "Size"
+     * Flavors/Varieties (Vanilla, Chocolate, Mango) -> name="Flavor"
+     * Crusts (Thin Crust, Cheese Burst) -> name="Crust Choice"
+     * Burger patties (Aloo Tikki, Crispy Veg) -> name="Choice of Patty"
+     * Noodles/Rice (Hakka, Schezwan) -> name="Noodle Type"
+     * Vegetables / Fillings / Dish varieties (e.g. Onion/Mirchi/Potato for Bhajji, Aloo/Gobi/Paneer for Paratha) -> dynamically name as "Choice of <Dish Name>" (e.g. name="Choice of Bhajji", name="Choice of Paratha", name="Choice of Dosa")!
+     * Extras/Toppings (Extra Cheese, Mayo) -> name="Add-ons" (type="multi")
+   - STRICT RULE ON "Portion Size": ONLY use "Portion Size" or "Size" when options are physical portions/sizes (Half, Full, Quarter, Plate, Small, Medium, Large, 250ml). NEVER use "Portion Size" for vegetables, fillings, types, or flavors!
+   - NEVER use generic placeholders like "Variation" or "Group 1". Let your culinary analysis determine the exact title!
+
+### SPREADSHEET CONTENT TO EXTRACT ({s_name} - Chunk {idx + 1}/{len(spreadsheet_chunks)}):
+{chunk_text}
+
+Format strictly according to the requested JSON schema.
+"""
+                    parser = IncrementalJsonArrayParser(array_key="items")
+                    for model_name in candidate_models:
+                        try:
+                            stream = await client.aio.models.generate_content_stream(
+                                model=model_name,
+                                contents=[sheet_prompt],
+                                config=types.GenerateContentConfig(
+                                    response_mime_type="application/json",
+                                    response_schema=MenuExtractionContainer
+                                )
+                            )
+                            async for chunk in stream:
+                                if chunk.text:
+                                    parsed_items = parser.feed(chunk.text)
+                                    for raw_it in parsed_items:
+                                        sub_items = process_single_extracted_item(raw_it)
+                                        for it in sub_items:
+                                            all_streamed_items.append(it)
+                                            yield f"data: {json.dumps({'type': 'item', 'item': it, 'count': len(all_streamed_items)})}\n\n"
+                            break
+                        except Exception as chunk_err:
+                            print(f"Spreadsheet stream error on {model_name}: {chunk_err}")
+                            continue
+
+            else:
+                with open(saved_path, "rb") as f:
+                    file_bytes = f.read()
+
+                mime_type = "application/pdf" if ext == ".pdf" else f"image/{ext.replace('.', '')}"
+                if mime_type == "image/jpg":
+                    mime_type = "image/jpeg"
+
+                yield f"data: {json.dumps({'type': 'start', 'mode': 'multimodal', 'filename': filename})}\n\n"
+                yield f"data: {json.dumps({'type': 'progress', 'percent': 25, 'message': 'Gemini Vision AI analyzing menu pages...'})}\n\n"
+
+                prompt = f"""You are a world-class restaurant menu digitization expert.
+Examine this menu image/PDF carefully and extract EVERY dish, drink, or food item into structured data.
+
+### TARGET CATEGORY TAXONOMY:
+{taxonomy_prompt}
+
+### CRITICAL DISH CONSOLIDATION & VARIATION RULES (APPLIES UNIVERSALLY TO ALL DISHES & CUISINES):
+Analyze the ENTIRE menu before extracting items.
+These rules apply to EVERY dish category (Beverages, Breakfast, Fast Food, Chinese, Indian Breads & Curries, Biryanis, Tandoori, Snacks, Desserts, Ice Creams, Pasta, Burgers, Momos, Shakes, etc.).
+
+1. DELTA PRICING RULE FOR ALL VARIATIONS (MANDATORY & UNIVERSAL):
+   - For ANY item with variations/sizes/flavors, set the main item 'price' to the LOWEST price among all its variations.
+   - In the variation format, use this lowest price as the base price with an additional amount of '0' (optionPrice: "0").
+   - For every other variation, enter ONLY the extra amount that needs to be added to the base price to reach that variation's actual price.
+   - Formula: optionPrice = (variation_actual_price - base_price).
+   - NEVER enter the full variation price in other options, and do NOT add the extra amount to an already-defined item price again!
+   - Example 1: Lowest variation costs ₹50 and another variation costs ₹70:
+     Set item price = 50.
+     Variation 1 (Base): optionPrice = "0"
+     Variation 2: optionPrice = "20" (70 - 50 = 20)
+   - Example 2: Small ₹120, Medium ₹160, Large ₹200:
+     Set item price = 120.
+     Small: optionPrice = "0", Medium: optionPrice = "40", Large: optionPrice = "80"
+   - Example 3: All varieties share the same price (e.g. ₹72):
+     Set item price = 72.
+     All varieties: optionPrice = "0"
+
+2. INLINE FLAVORS, TYPES, & VARIETIES (SAME DIETARY CLASSIFICATION ONLY):
+   If ANY item lists multiple choices, flavors, preparations, or types in a single title OF THE SAME DIETARY TYPE (all Veg OR all Non-Veg):
+   (e.g., 'Bhajji - Onion/Mirchi/Potato', 'Maggi (Plain / Masala / Cheese)', 'Momos - Steamed / Fried / Tandoori', 'Sandwich - Veg / Cheese / Corn', 'Pasta: Red Sauce / White Sauce', 'Paratha - Aloo / Gobi / Paneer', 'Milkshake - Mango / Oreo / Strawberry', 'Ice Cream - Vanilla / Chocolate / Butterscotch', 'Dosa - Plain / Masala / Ghee Roast', 'Chicken Tikka - Malai / Hariyali / Achari'):
+   - Clean Base Name: Strip the flavors/types to get the common dish name (e.g. 'Bhajji', 'Maggi', 'Momos', 'Paratha', 'Milkshake').
+   - Base Price: Lowest listed price (e.g. 72 for Bhajji).
+   - Variations Group: Dynamically name the group based on the dish and customization context, e.g. "Choice of <Dish Name>" or specific culinary attribute ("Flavor", "Cooking Style", "Crust Choice", "Bread Choice").
+     * For Bhajji (Onion / Mirchi / Potato): name="Choice of Bhajji"
+     * For Maggi (Plain / Masala / Cheese): name="Choice of Maggi" or "Flavor"
+     * For Paratha (Aloo / Gobi / Paneer): name="Choice of Paratha"
+     * For Dosa (Plain / Masala / Ghee Roast): name="Choice of Dosa"
+     * For Momos (Steamed / Fried / Tandoori): name="Cooking Style"
+     NEVER name vegetable, filling, or flavor varieties as "Portion Size"!
+   - Apply delta pricing (if all share the same price ₹72, every option has optionPrice = "0").
+   Example for 'Bhajji - Onion/Mirchi/Potato' @ 72:
+   "name": "Bhajji", "price": 72, "veg": "yes", "variations": [{{"name": "Choice of Bhajji", "type": "single", "min": 1, "max": 1, "required": "on", "values": [{{"label": "Onion", "optionPrice": "0"}}, {{"label": "Mirchi", "optionPrice": "0"}}, {{"label": "Potato", "optionPrice": "0"}}]}}]
+   Example for 'Maggi - Plain (60) / Masala (80) / Cheese (100)':
+   "name": "Maggi", "price": 60, "veg": "yes", "variations": [{{"name": "Choice of Maggi", "type": "single", "min": 1, "max": 1, "required": "on", "values": [{{"label": "Plain", "optionPrice": "0"}}, {{"label": "Masala", "optionPrice": "20"}}, {{"label": "Cheese", "optionPrice": "40"}}]}}]
+
+3. STRICT PROTEIN & DIETARY SEPARATION (INDIVIDUAL DISHES ONLY, NEVER VARIATIONS):
+   - In restaurant catalogs (Turtu/Swiggy/Zomato), distinct proteins, meats, and primary food bases:
+     (Chicken, Egg, Mutton, Fish, Prawn, Seafood, Beef, Pork, Veg, Paneer, Mushroom)
+     MUST ALWAYS BE EXTRACTED AS SEPARATE INDIVIDUAL FOOD ITEMS!
+   - They MUST NEVER BE GROUPED AS VARIATIONS of each other!
+     Even between non-veg proteins (e.g. Chicken vs Egg, Chicken vs Mutton, Fish vs Prawn), they MUST be separate dishes!
+     Examples:
+     - 'Hakka Noodles (Egg / Chicken)' or 'Hakka Noodles - Egg 209, Chicken 209':
+       Extract as 2 SEPARATE items:
+       - Item 1: 'Egg Hakka Noodles', price: 209, veg: "no", variations: []
+       - Item 2: 'Chicken Hakka Noodles', price: 209, veg: "no", variations: []
+     - 'Schezwan Noodles - Egg (219) / Chicken (239)':
+       Extract as 2 SEPARATE items:
+       - Item 1: 'Egg Schezwan Noodles', price: 219, veg: "no", variations: []
+       - Item 2: 'Chicken Schezwan Noodles', price: 239, veg: "no", variations: []
+     - 'Fried Rice (Veg / Egg / Chicken / Prawn)':
+       Extract as 4 SEPARATE items:
+       - 'Veg Fried Rice' (veg: "yes")
+       - 'Egg Fried Rice' (veg: "no")
+       - 'Chicken Fried Rice' (veg: "no")
+       - 'Prawn Fried Rice' (veg: "no")
+     - 'Biryani (Chicken / Mutton)':
+       Extract as 2 SEPARATE items: 'Chicken Biryani' and 'Mutton Biryani'.
+     - 'Piri Piri Crunchies (Paneer / Chicken)':
+       Extract as 2 SEPARATE items: 'Paneer Piri Piri Crunchies' (veg: "yes") and 'Chicken Piri Piri Crunchies' (veg: "no").
+   - Variations are strictly restricted to:
+     1. Portion sizes of the same dish (e.g. 1 Piece / 2 Piece, Half / Full, Small / Medium / Large, 6 Pcs / 12 Pcs).
+     2. Cooking / flavor styles of the same base (e.g. 'Bhajji - Onion/Mirchi/Potato', 'Momos - Steamed / Fried / Tandoori').
+     3. Add-ons and toppings (type="multi", e.g. Extra Cheese, Dips).
+
+4. CONTEXT-AWARE VARIATION GROUP TITLE DETERMINATION (CRITICAL):
+   You MUST analyze the dish, ingredients, and variation options to assign an accurate, human-understandable, and context-aware variation title (1 to 3 words in Title Case).
+   - Carefully examine what the customer is choosing and let Gemini AI determine the most natural, specific customization title:
+     * Cooking methods (e.g. 'Steamed', 'Fried', 'Tandoori', 'Kurkure', 'Grilled') -> name="Cooking Style"
+     * Piece counts (e.g. '1 Piece', '2 Piece', '6 Pcs', '12 Pcs') -> name="Piece Count" or "Quantity"
+     * Portions (e.g. 'Half', 'Full', 'Quarter', 'Plate') -> name="Portion Size"
+     * Volumes / Measurements (e.g. 'Regular', 'Large', '250ml', '500ml', '1 Litre') -> name="Size"
+     * Burger / Sandwich patties (e.g. 'Aloo Tikki', 'Crispy Veg', 'Paneer Patty') -> name="Choice of Patty"
+     * Pizza Crusts (e.g. 'Thin Crust', 'Cheese Burst', 'Fresh Pan') -> name="Crust Choice"
+     * Flavors / Varieties (e.g. 'Vanilla', 'Chocolate', 'Mango', 'Strawberry') -> name="Flavor"
+     * Noodle / Pasta types (e.g. 'Hakka', 'Schezwan', 'Flat', 'Penne') -> name="Noodle Type" or "Pasta Type"
+     * Sweetness / Ice levels (e.g. 'Less Sweet', 'Normal Sweet', 'No Sugar') -> name="Sweetness Level"
+     * Spice levels (e.g. 'Mild', 'Medium', 'Spicy', 'Extra Hot') -> name="Spice Level"
+     * Breads / Accompaniments (e.g. 'Roti', 'Naan', 'Paratha', 'Rice') -> name="Bread Choice"
+     * Gravy vs Dry (e.g. 'Dry', 'Gravy', 'Semi-Gravy') -> name="Preparation"
+     * Vegetables / Fillings / Dish varieties (e.g. Onion/Mirchi/Potato for Bhajji, Aloo/Gobi/Paneer for Paratha, Plain/Masala/Ghee Roast for Dosa) -> dynamically name as "Choice of <Dish Name>" (e.g. name="Choice of Bhajji", name="Choice of Paratha", name="Choice of Dosa", name="Choice of Sandwich")!
+     * Add-ons / Extras (e.g. 'Extra Cheese', 'Mayo Dip') -> name="Add-ons" (type="multi")
+   - STRICT RULE ON "Portion Size": ONLY use "Portion Size" or "Size" when options are physical portions/sizes (Half, Full, Quarter, Plate, Small, Medium, Large, 250ml). NEVER use "Portion Size" for vegetables, fillings, types, or flavors!
+   - NEVER use generic placeholders like "Variation", "Group 1", or "Option".
+   - CONSOLIDATE multiple lines/pieces of the same dish into a single menu item with delta pricing.
+   Example for Idali (1 Piece = ₹48, 2 Piece = ₹78):
+   "name": "Idali", "price": 48, "veg": "yes", "variations": [{{"name": "Piece Count", "type": "single", "min": 1, "max": 1, "required": "on", "values": [{{"label": "1 Piece", "optionPrice": "0"}}, {{"label": "2 Piece", "optionPrice": "30"}}]}}]
+   Example for Chicken Tikka (6 Pcs = ₹180, 12 Pcs = ₹320):
+   "name": "Chicken Tikka", "price": 180, "veg": "no", "variations": [{{"name": "Piece Count", "type": "single", "min": 1, "max": 1, "required": "on", "values": [{{"label": "6 Pcs", "optionPrice": "0"}}, {{"label": "12 Pcs", "optionPrice": "140"}}]}}]
+   Example for Steamed / Fried Momos:
+   "name": "Veg Momos", "price": 100, "veg": "yes", "variations": [{{"name": "Cooking Style", "type": "single", "min": 1, "max": 1, "required": "on", "values": [{{"label": "Steamed", "optionPrice": "0"}}, {{"label": "Fried", "optionPrice": "20"}}]}}]
+   Example for Veg Burger with Aloo Tikki / Crispy Paneer:
+   "name": "Veg Burger", "price": 120, "veg": "yes", "variations": [{{"name": "Choice of Patty", "type": "single", "min": 1, "max": 1, "required": "on", "values": [{{"label": "Aloo Tikki", "optionPrice": "0"}}, {{"label": "Crispy Paneer", "optionPrice": "40"}}]}}]
+
+5. SEPARATE ROWS OF THE SAME DISH FAMILY (SAME BASE / COOKING STYLE ONLY):
+   - If a menu lists separate rows for vegetable varieties or cooking styles of the same dish:
+     (e.g., 'Onion Bhajji', 'Potato Bhajji', 'Mirchi Bhajji' or 'Steamed Momos', 'Fried Momos', 'Tandoori Momos'):
+     Consolidate them into a single menu item with variation choices using delta pricing.
+   - CRITICAL RESTRICTION: NEVER consolidate different proteins/meats/eggs (e.g. 'Egg Hakka Noodles' and 'Chicken Hakka Noodles', or 'Egg Rice' and 'Chicken Rice', or 'Chicken Biryani' and 'Mutton Biryani')! These MUST ALWAYS remain separate individual items!
+
+6. ADD-ONS & EXTRAS EMBEDDED IN DESCRIPTIONS (CRITICAL):
+   If ANY item mentions add-ons, extras, dips, toppings, or options in its description or title:
+   (e.g., 'Cheesy Fries loaded with golden, cheesy melty goodness. ADD ON PIRI PIRI +20', 'Loaded Nachos. Add-ons: Jalapeno +15, Sour Cream +25', 'Chicken Burger. Extras: Extra Cheese @ 30 / Bacon +50'):
+   - Clean Description: Strip out the raw add-on text from the dish description so only the clean culinary description remains (e.g. 'Cheesy fries loaded with golden, cheesy melty goodness.').
+   - Base Item Price: Keep the dish price as listed (e.g. 179 for Cheesy Fries). Do NOT alter the main item base price for add-ons!
+   - Variations Group: Create an 'Add-ons' group with:
+     name="Add-ons", type="multi", required="off", min="0", max=str(count_of_addons)
+   - Each add-on option has its additional price as optionPrice (e.g. optionPrice: "20").
+
+7. MANDATORY SINGLE-TYPE VS OPTIONAL MULTI-TYPE VARIATIONS:
+   - Single-type Variations (Portion sizes, piece counts, flavors where customer MUST choose exactly one):
+     type="single", required="on", min="1", max="1". Main item price is the lowest option price (base option is optionPrice: "0", other options are extra delta differences).
+   - Multi-type Variations (Add-ons, extras, toppings where customer can choose none, one, or multiple):
+     type="multi", required="off", min="0", max=str(len(values)). Main item price remains the base dish price, and each option is priced as its extra add-on amount.
+
+### GENERAL EXTRACTION RULES:
+1. Item Name: Extract the clean common title of the food item. Do NOT include price inside the name.
+2. Description: Extract the description or ingredients listed under the dish. If none, leave empty "". Strip any add-on text into the Add-on variation group!
+3. Category Assignment:
+   - Identify which category from the taxonomy above best fits each dish.
+   - Provide the EXACT matching 'category_id' (e.g., '76', '3225') and 'category_name'.
+   - If a dish doesn't have an exact match, choose the closest logical category (e.g. Chicken Shawarma -> Shawarma ID 3225, Butter Naan -> Roti, Paneer Tikka -> Paneer or Starters).
+4. Veg / Non-Veg Classification:
+   - Strictly set 'veg' to 'yes' if the item is vegetarian (vegetables, paneer, lentils, dairy, cheese, wheat, rice, fruits).
+   - Strictly set 'veg' to 'no' if the item contains meat, chicken, mutton, egg, fish, seafood, or non-veg stock.
+   - An item MUST NEVER mix Veg and Non-Veg variations. If a dish lists both, extract them as separate food items!
+5. If an item has NO variations or only 1 fixed portion (e.g. 'Mangalore Bun', 'Masala Dosa'), set variations to empty list [].
+
+Format strictly according to the requested JSON schema.
+"""
+                parser = IncrementalJsonArrayParser(array_key="items")
+                for model_name in candidate_models:
+                    try:
+                        stream = await client.aio.models.generate_content_stream(
+                            model=model_name,
+                            contents=[types.Part.from_bytes(data=file_bytes, mime_type=mime_type), prompt],
+                            config=types.GenerateContentConfig(
+                                response_mime_type="application/json",
+                                response_schema=MenuExtractionContainer
+                            )
+                        )
+                        async for chunk in stream:
+                            if chunk.text:
+                                parsed_items = parser.feed(chunk.text)
+                                for raw_it in parsed_items:
+                                    sub_items = process_single_extracted_item(raw_it)
+                                    for it in sub_items:
+                                        all_streamed_items.append(it)
+                                        yield f"data: {json.dumps({'type': 'item', 'item': it, 'count': len(all_streamed_items)})}\n\n"
+                        break
+                    except Exception as stream_err:
+                        print(f"Multimodal stream error on {model_name}: {stream_err}")
+                        continue
+
+            yield f"data: {json.dumps({'type': 'done', 'total': len(all_streamed_items)})}\n\n"
+
+        except Exception as e:
+            yield f"data: {json.dumps({'type': 'error', 'message': str(e)})}\n\n"
+        finally:
+            if saved_path.exists():
+                try:
+                    saved_path.unlink()
+                except Exception:
+                    pass
+
+    return StreamingResponse(
+        sse_event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no"
+        }
+    )
+
 # =====================================================================
 # EXCEL GENERATOR (FULL 22 COLUMNS MATCHING menu_format.xlsx)
 # =====================================================================
@@ -1626,11 +2119,20 @@ async def generate_descriptions(payload: GenerateDescriptionsPayload):
     to create 10-15 word mouth-watering, culinarily accurate descriptions tailored to each dish.
     Guaranteed strictly between 10 and 15 words via enforce_word_count.
     """
-    raw_key, key_id, key_label = key_manager.get_next_key()
+    raw_key = None
+    key_id = None
+    key_label = None
+    if payload.api_key and payload.api_key.strip():
+        raw_key = payload.api_key.strip()
+        key_id = "user_override"
+        key_label = "User Provided API Key"
+    else:
+        raw_key, key_id, key_label = key_manager.get_next_key()
+
     if not raw_key:
         raise HTTPException(
             status_code=400,
-            detail="No active Gemini API Key detected. Please configure a key in the Key Pool Manager."
+            detail="No active Gemini API Key detected. Please configure a key in the Key Pool Manager or enter your API key."
         )
 
     items_to_process = [it for it in payload.items if not (it.description or "").strip()]
@@ -1647,17 +2149,32 @@ async def generate_descriptions(payload: GenerateDescriptionsPayload):
 
         client = genai.Client(api_key=raw_key)
 
-        dishes_input = [
-            {
-                "index": it.index,
-                "name": it.name,
-                "category": it.category_name or "General",
-                "dietary": "Vegetarian" if str(it.veg).lower() in ["yes", "true", "1", "veg"] else "Non-Vegetarian"
-            }
-            for it in items_to_process
+        candidate_models = [
+            "gemini-3.5-flash-lite",
+            "gemini-3.1-flash-lite",
+            "gemini-3.5-flash",
+            "gemini-3.6-flash",
+            "gemini-flash-latest",
+            "gemini-3.7-flash",
+            "gemini-3.8-flash"
         ]
 
-        prompt = f"""You are a world-class restaurant culinary menu copywriter.
+        batch_size = 20
+        batches = [items_to_process[i:i + batch_size] for i in range(0, len(items_to_process), batch_size)]
+        sanitized_results = []
+
+        for batch in batches:
+            dishes_input = [
+                {
+                    "index": it.index,
+                    "name": it.name,
+                    "category": it.category_name or "General",
+                    "dietary": "Vegetarian" if str(it.veg).lower() in ["yes", "true", "1", "veg"] else "Non-Vegetarian"
+                }
+                for it in batch
+            ]
+
+            prompt = f"""You are a world-class restaurant culinary menu copywriter.
 For each of the following dishes, write an appetizing, accurate culinary description tailored specifically to that dish's cuisine, taste, ingredients, and preparation style.
 
 ITEMS TO DESCRIBE:
@@ -1676,57 +2193,46 @@ CRITICAL RULES:
 4. Format output strictly according to the requested JSON schema.
 """
 
-        candidate_models = [
-            "gemini-3.8-flash",
-            "gemini-3.6-flash",
-            "gemini-3.5-flash-lite",
-            "gemini-3.7-flash",
-            "gemini-3.5-flash",
-            "gemini-3.1-flash-lite",
-            "gemini-flash-latest"
-        ]
-
-        def _call_gemini_descriptions():
-            for model_name in candidate_models:
-                for attempt in range(2):
-                    try:
-                        response = client.models.generate_content(
-                            model=model_name,
-                            contents=prompt,
-                            config=types.GenerateContentConfig(
-                                response_mime_type="application/json",
-                                response_schema=DescriptionsContainer
+            def _call_gemini_batch():
+                for model_name in candidate_models:
+                    for attempt in range(2):
+                        try:
+                            response = client.models.generate_content(
+                                model=model_name,
+                                contents=prompt,
+                                config=types.GenerateContentConfig(
+                                    response_mime_type="application/json",
+                                    response_schema=DescriptionsContainer
+                                )
                             )
-                        )
-                        if response.text:
-                            parsed = json.loads(response.text)
-                            return parsed.get("descriptions", [])
-                    except Exception as model_err:
-                        err_str = str(model_err)
-                        if "429" in err_str or "RESOURCE_EXHAUSTED" in err_str or "quota" in err_str.lower():
-                            key_manager.mark_rate_limited(key_id, cooldown_seconds=60)
+                            if response.text:
+                                parsed = json.loads(response.text)
+                                return parsed.get("descriptions", [])
+                        except Exception as model_err:
+                            err_str = str(model_err)
+                            if "429" in err_str or "RESOURCE_EXHAUSTED" in err_str or "quota" in err_str.lower():
+                                if key_id != "user_override":
+                                    key_manager.mark_rate_limited(key_id, cooldown_seconds=60)
+                                break
+                            if "503" in err_str or "UNAVAILABLE" in err_str or "high demand" in err_str:
+                                time.sleep(0.5)
+                                continue
                             break
-                        if "503" in err_str or "UNAVAILABLE" in err_str or "high demand" in err_str:
-                            time.sleep(1.0)
-                            continue
-                        break
-            return None
+                return None
 
-        raw_results = await asyncio.to_thread(_call_gemini_descriptions)
+            raw_batch_results = await asyncio.to_thread(_call_gemini_batch)
+            if raw_batch_results:
+                for res in raw_batch_results:
+                    idx = res.get("index")
+                    raw_desc = res.get("description", "")
+                    final_desc = enforce_word_count(raw_desc, min_words=10, max_words=15)
+                    sanitized_results.append({
+                        "index": idx,
+                        "description": final_desc
+                    })
 
-        if raw_results is None:
+        if not sanitized_results:
             raise HTTPException(status_code=503, detail="Gemini AI is temporarily busy. Please try again.")
-
-        # Enforce strict 10-15 word guardrail on each generated description
-        sanitized_results = []
-        for res in raw_results:
-            idx = res.get("index")
-            raw_desc = res.get("description", "")
-            final_desc = enforce_word_count(raw_desc, min_words=10, max_words=15)
-            sanitized_results.append({
-                "index": idx,
-                "description": final_desc
-            })
 
         return {
             "status": "success",
@@ -1738,3 +2244,136 @@ CRITICAL RULES:
         raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Description generation failed: {str(e)}")
+
+@router.post("/generate-descriptions-stream")
+async def generate_descriptions_stream(payload: GenerateDescriptionsPayload):
+    """
+    Live streaming culinary description generator using Server-Sent Events (SSE).
+    Generates 10-15 word descriptions and streams them dish-by-dish in real-time.
+    Supports user custom API key and batched streaming for maximum speed and responsiveness.
+    """
+    raw_key = None
+    key_id = None
+    key_label = None
+    if payload.api_key and payload.api_key.strip():
+        raw_key = payload.api_key.strip()
+        key_id = "user_override"
+        key_label = "User Provided API Key"
+    else:
+        raw_key, key_id, key_label = key_manager.get_next_key()
+
+    if not raw_key:
+        raise HTTPException(
+            status_code=400,
+            detail="No active Gemini API Key detected. Please configure a key in the Key Pool Manager or enter your API key."
+        )
+
+    items_to_process = [it for it in payload.items if not (it.description or "").strip()]
+
+    async def sse_desc_generator():
+        try:
+            if not items_to_process:
+                yield f"data: {json.dumps({'type': 'done', 'total': 0, 'message': 'All items already have descriptions.'})}\n\n"
+                return
+
+            yield f"data: {json.dumps({'type': 'start', 'total': len(items_to_process)})}\n\n"
+
+            from google import genai
+            from google.genai import types
+
+            client = genai.Client(api_key=raw_key)
+
+            candidate_models = [
+                "gemini-3.5-flash-lite",
+                "gemini-3.1-flash-lite",
+                "gemini-3.5-flash",
+                "gemini-3.6-flash",
+                "gemini-flash-latest",
+                "gemini-3.7-flash",
+                "gemini-3.8-flash"
+            ]
+
+            completed_count = 0
+            batch_size = 15
+            batches = [items_to_process[i:i + batch_size] for i in range(0, len(items_to_process), batch_size)]
+
+            for batch in batches:
+                dishes_input = [
+                    {
+                        "index": it.index,
+                        "name": it.name,
+                        "category": it.category_name or "General",
+                        "dietary": "Vegetarian" if str(it.veg).lower() in ["yes", "true", "1", "veg"] else "Non-Vegetarian"
+                    }
+                    for it in batch
+                ]
+
+                prompt = f"""You are a world-class restaurant culinary menu copywriter.
+For each of the following dishes, write an appetizing, accurate culinary description tailored specifically to that dish's cuisine, taste, ingredients, and preparation style.
+
+ITEMS TO DESCRIBE:
+{json.dumps(dishes_input, indent=2)}
+
+CRITICAL RULES:
+1. Every description MUST be strictly between 10 and 15 words in length.
+2. Accurately describe the ingredients, texture, flavor profile, and preparation style appropriate for that exact dish:
+   - Desserts/Ice Creams/Shakes: cool, sweet, rich, creamy, decadent.
+   - Salads/Fresh Items: crisp, garden-fresh, tossed, vibrant.
+   - Wok/Chinese/Noodles/Fried Rice: wok-tossed, aromatic, crisp veggies, savory Asian sauces.
+   - Biryani/Pulao: fragrant basmati rice, layered, caramelized onions, slow-cooked royal spices.
+   - Tandoori/Breads/Pizza: clay-oven baked, warm, flaky, melted cheese, traditional seasonings.
+   - Curries/Gravies: rich, velvety simmered sauce, authentic spices, tender meats or cottage cheese.
+3. NEVER mention prices, currency symbols, or dietary tags in the description text.
+4. Format output strictly according to the requested JSON schema.
+"""
+
+                batch_success = False
+                last_err = None
+
+                for model_name in candidate_models:
+                    parser = IncrementalJsonArrayParser(array_key="descriptions")
+                    try:
+                        stream = await client.aio.models.generate_content_stream(
+                            model=model_name,
+                            contents=prompt,
+                            config=types.GenerateContentConfig(
+                                response_mime_type="application/json",
+                                response_schema=DescriptionsContainer
+                            )
+                        )
+                        async for chunk in stream:
+                            if chunk.text:
+                                parsed_objs = parser.feed(chunk.text)
+                                for obj in parsed_objs:
+                                    idx = obj.get("index")
+                                    raw_desc = obj.get("description", "")
+                                    if idx is not None and raw_desc:
+                                        clean_desc = enforce_word_count(raw_desc, min_words=10, max_words=15)
+                                        completed_count += 1
+                                        yield f"data: {json.dumps({'type': 'description', 'index': idx, 'description': clean_desc, 'completed': completed_count, 'total': len(items_to_process)})}\n\n"
+                        batch_success = True
+                        break
+                    except Exception as e:
+                        last_err = e
+                        print(f"Description stream error on {model_name}: {e}")
+                        continue
+
+                if not batch_success:
+                    print(f"Batch failed across all models: {last_err}")
+                    yield f"data: {json.dumps({'type': 'error', 'message': f'AI generation error: {str(last_err)}'})}\n\n"
+
+            yield f"data: {json.dumps({'type': 'done', 'total': completed_count})}\n\n"
+
+        except Exception as e:
+            print(f"SSE desc generator fatal error: {e}")
+            yield f"data: {json.dumps({'type': 'error', 'message': f'Error generating descriptions: {str(e)}'})}\n\n"
+
+    return StreamingResponse(
+        sse_desc_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no"
+        }
+    )

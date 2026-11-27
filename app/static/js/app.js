@@ -522,6 +522,7 @@ async function startExtraction() {
 
   const formData = new FormData();
   formData.append('menu_file', state.menuFile);
+  formData.append('file', state.menuFile);
 
   const customKey = localStorage.getItem('menu_gemini_api_key');
   if (customKey && customKey.trim().length > 5) {
@@ -529,57 +530,101 @@ async function startExtraction() {
   }
 
   try {
-    progFill.style.width = '65%';
-    progPercent.innerText = '65%';
-    progText.innerText = 'Extracting dishes, Category IDs, Veg/Non-Veg & Variations...';
+    progFill.style.width = '35%';
+    progPercent.innerText = '35%';
+    progText.innerText = 'Connecting to Gemini AI live stream...';
 
-    const res = await fetch('/api/menu/extract-preview', {
+    // Clear previous items and prepare table
+    state.extractedItems = [];
+    renderTable([]);
+
+    const res = await fetch('/api/menu/extract-stream', {
       method: 'POST',
       body: formData
     });
-    const data = await res.json();
 
-    progFill.style.width = '100%';
-    progPercent.innerText = '100%';
-    progText.innerText = 'Extraction complete!';
+    if (!res.ok) {
+      const errJson = await res.json().catch(() => ({}));
+      throw new Error(errJson.detail || errJson.message || `Server responded with ${res.status}`);
+    }
 
-    setTimeout(() => {
-      progContainer.style.display = 'none';
-      btn.disabled = false;
-    }, 500);
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
 
-    if (data.status === 'success' && Array.isArray(data.items)) {
-      const defaultTiming = getBatchStoreTiming();
-      const cfg = getMarkupConfig();
-      data.items.forEach(it => {
-        if (!it.available_time_starts) it.available_time_starts = defaultTiming.starts;
-        if (!it.available_time_ends) it.available_time_ends = defaultTiming.ends;
-        it.original_price = it.price !== undefined && it.price !== null ? Number(it.price) || 0 : 0;
-        it.apply_markup = true;
-        if (cfg.isActive) {
-          it.price = calculateMarkupPrice(it.original_price, cfg.value, cfg.type);
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+
+      buffer += decoder.decode(value, { stream: true });
+      const parts = buffer.split('\n\n');
+      buffer = parts.pop();
+
+      for (const part of parts) {
+        const trimmed = part.trim();
+        if (!trimmed.startsWith('data:')) continue;
+        const jsonStr = trimmed.replace(/^data:\s*/, '').trim();
+        if (!jsonStr) continue;
+
+        try {
+          const event = JSON.parse(jsonStr);
+
+          if (event.type === 'start') {
+            progFill.style.width = '45%';
+            progPercent.innerText = '45%';
+            progText.innerText = 'Gemini Vision AI reading menu document...';
+          } else if (event.type === 'progress') {
+            progFill.style.width = `${event.percent || 60}%`;
+            progPercent.innerText = `${event.percent || 60}%`;
+            progText.innerText = event.message || 'Extracting dishes in real-time...';
+          } else if (event.type === 'item') {
+            const it = event.item;
+            const defaultTiming = getBatchStoreTiming();
+            const cfg = getMarkupConfig();
+
+            if (!it.available_time_starts) it.available_time_starts = defaultTiming.starts;
+            if (!it.available_time_ends) it.available_time_ends = defaultTiming.ends;
+            it.original_price = it.price !== undefined && it.price !== null ? Number(it.price) || 0 : 0;
+            it.apply_markup = true;
+            if (cfg.isActive) {
+              it.price = calculateMarkupPrice(it.original_price, cfg.value, cfg.type);
+            }
+            if (Array.isArray(it.variations)) {
+              it.variations.forEach(g => {
+                if (!Array.isArray(g.values)) return;
+                g.values.forEach(v => {
+                  v.original_price = v.optionPrice !== undefined && v.optionPrice !== '' ? Number(v.optionPrice) || 0 : 0;
+                  if (cfg.isActive && cfg.applyVariations) {
+                    v.optionPrice = String(calculateMarkupPrice(v.original_price, cfg.value, cfg.type));
+                  }
+                });
+              });
+            }
+
+            state.extractedItems.push(it);
+            renderTable(state.extractedItems);
+            document.getElementById('downloadSheetBtn').disabled = false;
+            progText.innerText = `⚡ Live Stream: Extracted ${state.extractedItems.length} dishes (${it.name || 'dish'})...`;
+          } else if (event.type === 'no_key') {
+            showToast(event.message || "Gemini API key is required for AI extraction.", "warning");
+            openApiKeyModal();
+            break;
+          } else if (event.type === 'done') {
+            progFill.style.width = '100%';
+            progPercent.innerText = '100%';
+            progText.innerText = `Extraction complete! ${state.extractedItems.length} dishes loaded.`;
+            setTimeout(() => {
+              progContainer.style.display = 'none';
+              btn.disabled = false;
+            }, 600);
+            showToast(`✨ Successfully streamed ${state.extractedItems.length} items live!`, 'success');
+          } else if (event.type === 'error') {
+            showToast(event.message || "Extraction stream notice.", "warning");
+          }
+        } catch (e) {
+          console.warn("Failed to parse extraction stream event:", jsonStr, e);
         }
-        if (Array.isArray(it.variations)) {
-          it.variations.forEach(g => {
-            if (!Array.isArray(g.values)) return;
-            g.values.forEach(v => {
-              v.original_price = v.optionPrice !== undefined && v.optionPrice !== '' ? Number(v.optionPrice) || 0 : 0;
-              if (cfg.isActive && cfg.applyVariations) {
-                v.optionPrice = String(calculateMarkupPrice(v.original_price, cfg.value, cfg.type));
-              }
-            });
-          });
-        }
-      });
-      state.extractedItems = data.items;
-      renderTable(data.items);
-      document.getElementById('downloadSheetBtn').disabled = false;
-      showToast(`Extracted ${data.items.length} items with Category IDs & timing!`, 'success');
-    } else if (data.status === 'no_key') {
-      showToast("Gemini API key is required for AI extraction.", "warning");
-      openApiKeyModal();
-    } else {
-      showToast(data.message || "Extraction notice received.", "warning");
+      }
     }
   } catch (err) {
     progContainer.style.display = 'none';
@@ -859,11 +904,12 @@ async function generateAIDescriptions() {
   const itemsToDescribe = [];
   state.extractedItems.forEach((item, index) => {
     if (!item.description || !item.description.trim()) {
+      const isVeg = (item.veg === true || item.veg === 1 || String(item.veg).toLowerCase() === 'yes' || String(item.veg).toLowerCase() === 'veg' || String(item.veg).toLowerCase() === 'true');
       itemsToDescribe.push({
         index: index,
         name: item.name || "Dish",
         category_name: item.category_name || "General",
-        veg: item.veg || "yes",
+        veg: isVeg ? "yes" : "no",
         description: ""
       });
     }
@@ -878,33 +924,85 @@ async function generateAIDescriptions() {
   const originalHtml = btn ? btn.innerHTML : '';
   if (btn) {
     btn.disabled = true;
-    btn.innerHTML = `<span class="loading-spinner-sm"></span> Generating descriptions for ${itemsToDescribe.length} items...`;
+    btn.innerHTML = `<span class="loading-spinner-sm"></span> Streaming descriptions (0/${itemsToDescribe.length})...`;
   }
 
   try {
-    const res = await fetch('/api/menu/generate-descriptions', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ items: itemsToDescribe })
-    });
-
-    const data = await res.json();
-    if (!res.ok) {
-      throw new Error(data.detail || data.message || "Failed to generate AI descriptions");
+    const customKey = localStorage.getItem('menu_gemini_api_key');
+    const payload = { items: itemsToDescribe };
+    if (customKey && customKey.trim().length > 5) {
+      payload.api_key = customKey.trim();
     }
 
-    const descriptions = data.descriptions || [];
-    let updatedCount = 0;
-    descriptions.forEach(d => {
-      const idx = d.index;
-      if (idx !== undefined && state.extractedItems[idx]) {
-        state.extractedItems[idx].description = d.description;
-        updatedCount++;
-      }
+    const res = await fetch('/api/menu/generate-descriptions-stream', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
     });
 
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData.detail || errData.message || `HTTP ${res.status}`);
+    }
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let updatedCount = 0;
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+
+      buffer += decoder.decode(value, { stream: true });
+      const parts = buffer.split('\n\n');
+      buffer = parts.pop();
+
+      for (const part of parts) {
+        const trimmed = part.trim();
+        if (!trimmed.startsWith('data:')) continue;
+        const jsonStr = trimmed.replace(/^data:\s*/, '').trim();
+        if (!jsonStr) continue;
+
+        try {
+          const event = JSON.parse(jsonStr);
+          if (event.type === 'description') {
+            const idx = event.index;
+            const desc = event.description;
+            if (idx !== undefined && state.extractedItems[idx]) {
+              state.extractedItems[idx].description = desc;
+              updatedCount++;
+
+              // Update the row textarea directly for live typing feedback!
+              const row = document.querySelector(`tr[data-index="${idx}"]`);
+              if (row) {
+                const textarea = row.querySelector('.desc-textarea');
+                if (textarea) {
+                  textarea.value = desc;
+                  textarea.style.transition = 'background-color 0.4s ease';
+                  textarea.style.backgroundColor = '#e8f5e9';
+                  setTimeout(() => { textarea.style.backgroundColor = ''; }, 1200);
+                }
+              }
+            }
+            if (btn) {
+              btn.innerHTML = `<span class="loading-spinner-sm"></span> Streaming descriptions (${updatedCount}/${itemsToDescribe.length})...`;
+            }
+          } else if (event.type === 'done') {
+            // Stream finished
+          } else if (event.type === 'error') {
+            showToast(event.message || "Error generating descriptions", "error");
+          }
+        } catch (e) {
+          console.warn("Failed to parse description stream event:", jsonStr, e);
+        }
+      }
+    }
+
     renderTable(state.extractedItems);
-    showToast(`✨ Generated ${updatedCount} accurate AI culinary descriptions (strictly 10-15 words)!`, "success");
+    if (updatedCount > 0) {
+      showToast(`✨ Generated ${updatedCount} accurate AI culinary descriptions in real-time!`, "success");
+    }
 
   } catch (err) {
     showToast(`AI Description generation error: ${err.message}`, "error");
