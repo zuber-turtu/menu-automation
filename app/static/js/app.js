@@ -16,6 +16,7 @@ document.addEventListener('DOMContentLoaded', () => {
   setupDragAndDrop();
   initBatchSettings();
   initApiKeyStatus();
+  initOutputMode();
 
   // Restore preview panel collapse state preference
   try {
@@ -46,6 +47,67 @@ document.addEventListener('DOMContentLoaded', () => {
     rawJsonEl.addEventListener('input', syncJsonToForm);
   }
 });
+
+// =====================================================================
+// Output Mode: Live Streaming vs One-Time Batch
+// =====================================================================
+function getOutputMode() {
+  try {
+    return localStorage.getItem('menu_output_mode') || 'stream';
+  } catch (e) {
+    return 'stream';
+  }
+}
+
+function setOutputMode(mode) {
+  if (mode !== 'stream' && mode !== 'batch') mode = 'stream';
+  try {
+    localStorage.setItem('menu_output_mode', mode);
+  } catch (e) {}
+  updateOutputModeUI(mode);
+  showToast(
+    mode === 'stream'
+      ? "⚡ Live Streaming mode activated (dishes stream in real-time)"
+      : "📦 One-Time Output mode activated (results display all at once when complete)",
+    "info"
+  );
+}
+
+function updateOutputModeUI(mode) {
+  const streamBtn = document.getElementById('modeStreamBtn');
+  const batchBtn = document.getElementById('modeBatchBtn');
+  if (streamBtn && batchBtn) {
+    if (mode === 'stream') {
+      streamBtn.classList.add('active');
+      batchBtn.classList.remove('active');
+    } else {
+      batchBtn.classList.add('active');
+      streamBtn.classList.remove('active');
+    }
+  }
+
+  // Update button titles / tooltips
+  const extractBtn = document.getElementById('extractBtn');
+  if (extractBtn) {
+    if (mode === 'stream') {
+      extractBtn.setAttribute('title', 'Extract Menu with Gemini AI (Live Streaming)');
+    } else {
+      extractBtn.setAttribute('title', 'Extract Menu with Gemini AI (One-Time Output)');
+    }
+  }
+  const genBtn = document.getElementById('generateDescBtn');
+  if (genBtn) {
+    if (mode === 'stream') {
+      genBtn.setAttribute('title', 'Generate descriptions with Gemini AI (Live Streaming)');
+    } else {
+      genBtn.setAttribute('title', 'Generate descriptions with Gemini AI (One-Time Output)');
+    }
+  }
+}
+
+function initOutputMode() {
+  updateOutputModeUI(getOutputMode());
+}
 
 // =====================================================================
 // 0. Non-blocking Toast Notification System
@@ -529,6 +591,12 @@ async function startExtraction() {
     formData.append('api_key', customKey.trim());
   }
 
+  const mode = getOutputMode();
+  if (mode === 'batch') {
+    await startBatchExtraction(formData, btn, progContainer, progFill, progText, progPercent);
+    return;
+  }
+
   try {
     progFill.style.width = '35%';
     progPercent.innerText = '35%';
@@ -630,6 +698,89 @@ async function startExtraction() {
     progContainer.style.display = 'none';
     btn.disabled = false;
     showToast(`Extraction failed: ${err.message}`, 'error');
+  }
+}
+
+async function startBatchExtraction(formData, btn, progContainer, progFill, progText, progPercent) {
+  try {
+    progFill.style.width = '45%';
+    progPercent.innerText = '45%';
+    progText.innerText = 'Extracting menu items with Gemini AI (One-Time Batch)...';
+
+    // Clear previous items and prepare table
+    state.extractedItems = [];
+    renderTable([]);
+
+    const res = await fetch('/api/menu/extract-preview', {
+      method: 'POST',
+      body: formData
+    });
+
+    if (!res.ok) {
+      const errJson = await res.json().catch(() => ({}));
+      throw new Error(errJson.detail || errJson.message || `Server responded with ${res.status}`);
+    }
+
+    const data = await res.json();
+    if (data.status === 'no_key') {
+      progContainer.style.display = 'none';
+      btn.disabled = false;
+      showToast(data.message || "Gemini API key is required for AI extraction.", "warning");
+      openApiKeyModal();
+      return;
+    }
+
+    if (data.status === 'warning') {
+      showToast(data.message || "Extraction notice received.", "warning");
+    }
+
+    progFill.style.width = '85%';
+    progPercent.innerText = '85%';
+    progText.innerText = 'Formatting and applying batch store settings...';
+
+    const rawItems = data.items || [];
+    const defaultTiming = getBatchStoreTiming();
+    const cfg = getMarkupConfig();
+
+    rawItems.forEach(it => {
+      if (!it.available_time_starts) it.available_time_starts = defaultTiming.starts;
+      if (!it.available_time_ends) it.available_time_ends = defaultTiming.ends;
+      it.original_price = it.price !== undefined && it.price !== null ? Number(it.price) || 0 : 0;
+      it.apply_markup = true;
+      if (cfg.isActive) {
+        it.price = calculateMarkupPrice(it.original_price, cfg.value, cfg.type);
+      }
+      if (Array.isArray(it.variations)) {
+        it.variations.forEach(g => {
+          if (!Array.isArray(g.values)) return;
+          g.values.forEach(v => {
+            v.original_price = v.optionPrice !== undefined && v.optionPrice !== '' ? Number(v.optionPrice) || 0 : 0;
+            if (cfg.isActive && cfg.applyVariations) {
+              v.optionPrice = String(calculateMarkupPrice(v.original_price, cfg.value, cfg.type));
+            }
+          });
+        });
+      }
+      state.extractedItems.push(it);
+    });
+
+    renderTable(state.extractedItems);
+    document.getElementById('downloadSheetBtn').disabled = state.extractedItems.length === 0;
+
+    progFill.style.width = '100%';
+    progPercent.innerText = '100%';
+    progText.innerText = `Complete! ${state.extractedItems.length} dishes extracted.`;
+
+    setTimeout(() => {
+      progContainer.style.display = 'none';
+      btn.disabled = false;
+    }, 600);
+
+    showToast(`✨ Successfully extracted ${state.extractedItems.length} items!`, 'success');
+  } catch (err) {
+    progContainer.style.display = 'none';
+    btn.disabled = false;
+    showToast(`Extraction error: ${err.message}`, 'error');
   }
 }
 
@@ -934,6 +1085,12 @@ async function generateAIDescriptions() {
       payload.api_key = customKey.trim();
     }
 
+    const mode = getOutputMode();
+    if (mode === 'batch') {
+      await generateBatchDescriptions(itemsToDescribe, payload, btn, originalHtml);
+      return;
+    }
+
     const res = await fetch('/api/menu/generate-descriptions-stream', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -1004,6 +1161,50 @@ async function generateAIDescriptions() {
       showToast(`✨ Generated ${updatedCount} accurate AI culinary descriptions in real-time!`, "success");
     }
 
+  } catch (err) {
+    showToast(`AI Description generation error: ${err.message}`, "error");
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = originalHtml;
+    }
+  }
+}
+
+async function generateBatchDescriptions(itemsToDescribe, payload, btn, originalHtml) {
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = `<span class="loading-spinner-sm"></span> Generating descriptions (${itemsToDescribe.length} items)...`;
+  }
+
+  try {
+    const res = await fetch('/api/menu/generate-descriptions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData.detail || errData.message || `HTTP ${res.status}`);
+    }
+
+    const data = await res.json();
+    const descriptions = data.descriptions || [];
+    let updatedCount = 0;
+
+    descriptions.forEach(d => {
+      const idx = d.index;
+      if (idx !== undefined && state.extractedItems[idx]) {
+        state.extractedItems[idx].description = d.description;
+        updatedCount++;
+      }
+    });
+
+    renderTable(state.extractedItems);
+    if (updatedCount > 0) {
+      showToast(`✨ Generated ${updatedCount} accurate AI culinary descriptions!`, "success");
+    }
   } catch (err) {
     showToast(`AI Description generation error: ${err.message}`, "error");
   } finally {

@@ -43,11 +43,17 @@
       </nav>
 
       <div class="header-actions">
-        <!-- Storage Backend Status Pill
-        <div class="storage-status-pill" id="storageStatusBadge" title="Active Database Storage Engine: {{ storage_info.label }} (Configured via STORAGE_TYPE in .env)">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="9" ry="3"></ellipse><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path></svg>
-          <span id="storagePillText">{{ storage_info.label }}</span>
-        </div> -->
+        <!-- Output Mode Selector (Live Stream vs One-Time Batch) -->
+        <div class="output-mode-selector" id="outputModeSelector" title="Toggle AI Generation Mode: Live Streaming vs One-Time Batch">
+          <button type="button" class="mode-option-btn active" id="modeStreamBtn" onclick="setOutputMode('stream')" title="Live Streaming: dishes appear in real-time as Gemini generates them">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+            <span>Live Stream</span>
+          </button>
+          <button type="button" class="mode-option-btn" id="modeBatchBtn" onclick="setOutputMode('batch')" title="One-Time Batch: waits until 100% finished and displays all at once">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path><polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline><line x1="12" y1="22.08" x2="12" y2="12"></line></svg>
+            <span>One-Time</span>
+          </button>
+        </div>
 
         <!-- API Key Status Pill -->
         <div class="api-status-pill" id="apiKeyStatusBadge" onclick="openApiKeyModal()" title="Click to manage Gemini API Key Pool (Round-Robin)">

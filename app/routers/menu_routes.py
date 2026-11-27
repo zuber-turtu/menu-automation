@@ -1242,14 +1242,23 @@ def call_gemini_extraction(contents: list, candidate_models: list, override_key:
 
 @router.post("/extract-preview")
 async def extract_menu_items(
-    menu_file: UploadFile = File(...),
+    menu_file: Optional[UploadFile] = File(None),
+    file: Optional[UploadFile] = File(None),
     api_key: Optional[str] = Form(None)
 ):
     """
     Accepts a menu PDF, image, Excel or CSV file and extracts dishes, prices, veg/non-veg,
     variations, and matches Category IDs using Google Gemini AI with Round-Robin key rotation.
+    One-time batch mode.
     """
-    filename = menu_file.filename
+    upload_file = menu_file or file
+    if not upload_file:
+        raise HTTPException(
+            status_code=400,
+            detail="No file provided. Please upload a menu file."
+        )
+
+    filename = upload_file.filename
     ext = Path(filename).suffix.lower()
 
     if ext not in [".pdf", ".png", ".jpg", ".jpeg", ".webp", ".xlsx", ".xls", ".csv"]:
@@ -1261,7 +1270,7 @@ async def extract_menu_items(
     session_id = uuid.uuid4().hex[:8]
     saved_path = settings.UPLOAD_DIR / f"{session_id}_{filename}"
     with open(saved_path, "wb") as buffer:
-        shutil.copyfileobj(menu_file.file, buffer)
+        shutil.copyfileobj(upload_file.file, buffer)
 
     pool_summary = key_manager.get_pool_summary()
     has_valid_key = pool_summary.get("has_any_key") or (api_key and len(api_key.strip()) > 8)
@@ -1538,57 +1547,11 @@ Format strictly according to the requested JSON schema.
                 "items": []
             }
 
-        # Post-process: Verify and normalize Category IDs using category_service
+        # Post-process: Verify and normalize Category IDs and variations using standardized pipeline
         processed_items = []
         for item in extracted_data:
-            c_id = str(item.get("category_id") or "").strip()
-            c_name = str(item.get("category_name") or "").strip()
-            dish_name = str(item.get("name") or "").strip()
-
-            # Verify or find Category ID if missing or unrecognized
-            if not c_id or c_id not in category_service.categories.values():
-                matched_id, matched_name = category_service.find_match(dish_name)
-                if not matched_id and c_name:
-                    matched_id, matched_name = category_service.find_match(c_name)
-                if matched_id:
-                    c_id = matched_id
-                    c_name = matched_name
-
-            veg_raw = str(item.get("veg", "yes")).lower()
-            is_veg = "yes" if veg_raw in ["yes", "true", "1", "veg"] else "no"
-
-            # Format variations
-            vars_list = item.get("variations", [])
-            formatted_vars = []
-            for v in vars_list:
-                if isinstance(v, dict) and "values" in v and len(v["values"]) > 0:
-                    raw_grp_name = str(v.get("name", "")).strip()
-                    generic_placeholders = [
-                        "variation", "variations", "group", "group 1", "default", "options", "option",
-                        "none", "portion", "add-on", "add-ons", "addon", "addons", "add on", "add ons", ""
-                    ]
-                    clean_grp_name = raw_grp_name.title() if (raw_grp_name and raw_grp_name.lower() not in generic_placeholders) else "Portion Size"
-                    formatted_vars.append({
-                        "name": clean_grp_name,
-                        "type": v.get("type", "single"),
-                        "min": str(v.get("min", "0")),
-                        "max": str(v.get("max", "0")),
-                        "required": str(v.get("required", "off")),
-                        "values": [
-                            {"label": str(opt.get("label", "")), "optionPrice": str(opt.get("optionPrice", "0"))}
-                            for opt in v.get("values", [])
-                        ]
-                    })
-
-            processed_items.append({
-                "name": dish_name,
-                "description": item.get("description", ""),
-                "price": float(item.get("price", 0.0) or 0.0),
-                "category_name": c_name or "General",
-                "category_id": c_id,
-                "veg": is_veg,
-                "variations": formatted_vars
-            })
+            normalized_items = process_single_extracted_item(item)
+            processed_items.extend(normalized_items)
 
         # Consolidate any duplicate dishes with different piece/portion sizes
         consolidated_items = consolidate_duplicate_dishes(processed_items)

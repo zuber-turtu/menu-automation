@@ -170,6 +170,57 @@ h1 {
   color: var(--company-teal);
 }
 
+/* Output Mode Selector (Live Stream vs One-Time Batch) */
+.output-mode-selector {
+  display: inline-flex;
+  align-items: center;
+  background: var(--company-mint);
+  border: 1px solid var(--company-light);
+  border-radius: var(--radius-pill);
+  padding: 3px;
+  gap: 2px;
+  user-select: none;
+  box-shadow: var(--shadow-sm);
+  transition: var(--transition);
+}
+
+.output-mode-selector .mode-option-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: var(--radius-pill);
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  line-height: 1;
+}
+
+.output-mode-selector .mode-option-btn svg {
+  transition: transform 0.2s ease, color 0.2s ease;
+  color: var(--text-muted);
+}
+
+.output-mode-selector .mode-option-btn:hover {
+  color: var(--company-dark);
+}
+
+.output-mode-selector .mode-option-btn.active {
+  background: #ffffff;
+  color: var(--company-dark);
+  font-weight: 700;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+}
+
+.output-mode-selector .mode-option-btn.active svg {
+  color: var(--company-teal);
+  transform: scale(1.1);
+}
+
 .api-status-pill {
   display: inline-flex;
   align-items: center;
