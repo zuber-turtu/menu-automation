@@ -2,43 +2,118 @@ import os
 import json
 import time
 import uuid
+import base64
+import hashlib
 import logging
 from pathlib import Path
 from typing import List, Dict, Optional, Tuple
 from threading import Lock
+from cryptography.fernet import Fernet, InvalidToken
 
+from app.config import settings
 from app.services.storage import get_storage, BaseStorage
 
 logger = logging.getLogger("menu_automation.key_manager")
+
+ENC_PREFIX = "enc:v1:"
 
 class KeyManager:
     """
     Thread-safe Gemini API Key Pool Manager with:
     - Strict sequential Round-Robin rotation (Key 1 -> Key 2 -> Key 3 -> Key 1)
-    - Write-only security (raw keys stored in database/storage, only masked keys returned to UI)
+    - Write-only security (raw keys encrypted at rest when KEY_ENCRYPTION_SECRET is set; only masked keys returned to UI)
     - Real-time health check & latency testing
     - Automatic 429 rate-limit cooldown & failover
     - Pluggable storage engine (SQLite, Supabase, or Local JSON)
     """
 
-    def __init__(self, storage: Optional[BaseStorage] = None):
+    def __init__(self, storage: Optional[BaseStorage] = None, encryption_secret: Optional[str] = None):
         self.storage = storage or get_storage()
         self._lock = Lock()
         self._current_index = 0
         self._cooldowns: Dict[str, float] = {}  # key_id -> unblock timestamp
+        self._fernet = self._init_fernet(
+            encryption_secret if encryption_secret is not None else settings.KEY_ENCRYPTION_SECRET
+        )
+        if self._fernet:
+            self._migrate_plaintext_keys()
+
+    @staticmethod
+    def _init_fernet(secret: str) -> Optional[Fernet]:
+        """Derives a Fernet cipher from KEY_ENCRYPTION_SECRET using SHA-256."""
+        clean_secret = (secret or "").strip()
+        if not clean_secret:
+            logger.warning("KEY_ENCRYPTION_SECRET is not set; API keys will be stored unencrypted.")
+            return None
+        digest = hashlib.sha256(clean_secret.encode("utf-8")).digest()
+        fernet_key = base64.urlsafe_b64encode(digest)
+        return Fernet(fernet_key)
+
+    def _encrypt_key(self, raw_key: str) -> str:
+        """Encrypts a raw API key for storage if encryption is enabled."""
+        if not raw_key or not self._fernet:
+            return raw_key
+        if raw_key.startswith(ENC_PREFIX):
+            return raw_key
+        token = self._fernet.encrypt(raw_key.encode("utf-8")).decode("utf-8")
+        return f"{ENC_PREFIX}{token}"
+
+    def _decrypt_key(self, stored_key: str) -> str:
+        """Decrypts an encrypted API key; passes through legacy plaintext keys."""
+        if not stored_key:
+            return ""
+        if not stored_key.startswith(ENC_PREFIX):
+            return stored_key
+        if not self._fernet:
+            logger.error("Encrypted API key found in storage, but KEY_ENCRYPTION_SECRET is not configured.")
+            return ""
+        token = stored_key[len(ENC_PREFIX):]
+        try:
+            return self._fernet.decrypt(token.encode("utf-8")).decode("utf-8")
+        except InvalidToken:
+            logger.error("Failed to decrypt API key: KEY_ENCRYPTION_SECRET does not match.")
+            return ""
+
+    def _migrate_plaintext_keys(self):
+        """Automatically encrypts any legacy plaintext keys already in storage."""
+        try:
+            raw_records = self.storage.get_api_keys()
+            needs_migration = any(
+                r.get("key") and not str(r.get("key")).startswith(ENC_PREFIX)
+                for r in raw_records
+            )
+            if needs_migration:
+                for r in raw_records:
+                    key_val = r.get("key")
+                    if key_val and not str(key_val).startswith(ENC_PREFIX):
+                        self.storage.update_api_key(r["id"], {"key": self._encrypt_key(key_val)})
+                logger.info("Migrated legacy plaintext API keys to encrypted storage.")
+        except Exception as e:
+            logger.warning(f"Skipping automatic key encryption migration: {e}")
 
     def _read_raw_keys(self) -> List[Dict]:
-        """Reads keys list directly from active storage backend."""
+        """Reads keys from storage and returns records with decrypted raw keys in memory."""
         try:
-            return self.storage.get_api_keys()
+            records = self.storage.get_api_keys()
+            decrypted = []
+            for r in records:
+                item = dict(r)
+                item["key"] = self._decrypt_key(str(item.get("key", "")))
+                decrypted.append(item)
+            return decrypted
         except Exception as e:
             logger.error(f"Error reading keys from storage: {e}")
             return []
 
     def _save_raw_keys(self, keys: List[Dict]) -> bool:
-        """Persists keys list to active storage backend."""
+        """Encrypts keys (if enabled) and persists list to active storage backend."""
         try:
-            return self.storage.save_api_keys(keys)
+            to_store = []
+            for k in keys:
+                item = dict(k)
+                item["key"] = self._encrypt_key(str(item.get("key", "")))
+                to_store.append(item)
+            return self.storage.save_api_keys(to_store)
         except Exception as e:
             logger.error(f"Error saving keys to storage: {e}")
             return False
@@ -186,7 +261,7 @@ class KeyManager:
         record = {
             "id": key_id,
             "label": clean_label,
-            "key": raw_key,
+            "key": self._encrypt_key(raw_key),
             "masked_key": masked,
             "status": status,
             "latency_ms": latency,
