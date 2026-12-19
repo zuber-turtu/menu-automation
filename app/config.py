@@ -76,6 +76,7 @@ class Settings:
     # AI Keys (managed dynamically via KeyManager pool; fallback empty)
     GEMINI_API_KEY: str = _get_env_str("GEMINI_API_KEY", "")
     KEY_ENCRYPTION_SECRET: str = _get_env_str("KEY_ENCRYPTION_SECRET", "")
+    APP_ACCESS_PASSWORD: str = _get_env_str("APP_ACCESS_PASSWORD", "")
     
     # Pluggable Storage Engine: "sqlite" (default), "supabase", or "local"
     STORAGE_TYPE: str = _get_env_str("STORAGE_TYPE", "sqlite").lower()

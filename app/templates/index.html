@@ -1,14 +1,18 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>MenuFlow AI & Portal Connector</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800&family=Poppins:wght@500;600;700;800&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+Kannada:wght@400;500;700&display=swap" rel="stylesheet">
+  <link
+    href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800&family=Poppins:wght@500;600;700;800&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+Kannada:wght@400;500;700&display=swap"
+    rel="stylesheet">
   <link rel="stylesheet" href="/static/css/styles.css?v={{ cache_id }}">
 </head>
+
 <body>
   <div class="app-container">
     <!-- Header -->
@@ -32,11 +36,19 @@
       <!-- Segmented Navigation Tabs -->
       <nav class="header-nav-tabs">
         <button type="button" id="tabBtnDigitizer" class="nav-tab-btn active" onclick="switchMainTab('digitizer')">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+            <polyline points="14 2 14 8 20 8" />
+            <line x1="16" y1="13" x2="8" y2="13" />
+            <line x1="16" y1="17" x2="8" y2="17" />
+          </svg>
           Menu Digitizer
         </button>
         <button type="button" id="tabBtnCategories" class="nav-tab-btn" onclick="switchMainTab('categories')">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+            <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+          </svg>
           Categories Taxonomy
           <span class="nav-tab-counter" id="navCategoryBadge">{{ category_count }}</span>
         </button>
@@ -44,33 +56,53 @@
 
       <div class="header-actions">
         <!-- Output Mode Selector (Live Stream vs One-Time Batch) -->
-        <div class="output-mode-selector" id="outputModeSelector" title="Toggle AI Generation Mode: Live Streaming vs One-Time Batch">
-          <button type="button" class="mode-option-btn active" id="modeStreamBtn" onclick="setOutputMode('stream')" title="Live Streaming: dishes appear in real-time as Gemini generates them">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+        <div class="output-mode-selector" id="outputModeSelector"
+          title="Toggle AI Generation Mode: Live Streaming vs One-Time Batch">
+          <button type="button" class="mode-option-btn active" id="modeStreamBtn" onclick="setOutputMode('stream')"
+            title="Live Streaming: dishes appear in real-time as Gemini generates them">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+              <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+            </svg>
             <span>Live Stream</span>
           </button>
-          <button type="button" class="mode-option-btn" id="modeBatchBtn" onclick="setOutputMode('batch')" title="One-Time Batch: waits until 100% finished and displays all at once">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path><polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline><line x1="12" y1="22.08" x2="12" y2="12"></line></svg>
+          <button type="button" class="mode-option-btn" id="modeBatchBtn" onclick="setOutputMode('batch')"
+            title="One-Time Batch: waits until 100% finished and displays all at once">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path
+                d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z">
+              </path>
+              <polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline>
+              <line x1="12" y1="22.08" x2="12" y2="12"></line>
+            </svg>
             <span>One-Time</span>
           </button>
         </div>
 
         <!-- API Key Status Pill -->
-        <div class="api-status-pill" id="apiKeyStatusBadge" onclick="openApiKeyModal()" title="Click to manage Gemini API Key Pool (Round-Robin)">
+        <div class="api-status-pill" id="apiKeyStatusBadge" onclick="openApiKeyModal()"
+          title="Click to manage Gemini API Key Pool (Round-Robin)">
           {% if key_summary and key_summary.active_keys > 0 %}
-            <span class="status-indicator active"></span> <span id="apiKeyPillText">{{ key_summary.active_keys }} Key{% if key_summary.active_keys > 1 %}s{% endif %} Active (Round-Robin)</span>
+          <span class="status-indicator active"></span> <span id="apiKeyPillText">{{ key_summary.active_keys }} Key{% if
+            key_summary.active_keys > 1 %}s{% endif %} Active (Round-Robin)</span>
           {% elif has_gemini_key %}
-            <span class="status-indicator active"></span> <span id="apiKeyPillText">1 Key Active (.env)</span>
+          <span class="status-indicator active"></span> <span id="apiKeyPillText">1 Key Active (.env)</span>
           {% else %}
-            <span class="status-indicator idle"></span> <span id="apiKeyPillText">Add API Key</span>
+          <span class="status-indicator idle"></span> <span id="apiKeyPillText">Add API Key</span>
           {% endif %}
         </div>
+
+        {% if auth_enabled %}
+        <a href="/logout" class="logout-pill-btn" title="Lock & Sign Out of Dashboard">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+          <span>Lock</span>
+        </a>
+        {% endif %}
       </div>
     </header>
 
     <!-- Main Content -->
     <main class="main-content">
-      
+
       <!-- TAB 1: MENU AUTOMATION SHEET GENERATOR -->
       <section id="panelDigitizer" class="tab-panel active">
         <!-- Top Control Row: Menu Upload & Batch Store Settings (Horizontal) -->
@@ -82,7 +114,7 @@
               <span class="step-num">1</span>
               <div>
                 <h3>Upload Menu Document</h3>
-                <p>Upload PDF, image, or Excel / CSV spreadsheet. Gemini AI will parse dishes & prices.</p>
+                <p>Upload PDF, image, or Excel / CSV spreadsheet.</p>
               </div>
             </div>
             <div class="card-body">
@@ -93,12 +125,16 @@
                   <line x1="12" y1="18" x2="12" y2="12"></line>
                   <line x1="9" y1="15" x2="15" y2="15"></line>
                 </svg>
-                <p id="menuDropzoneText"><strong>Click or drag menu here</strong><br><span>Supports PDF, Images, Excel (.xlsx, .xls), or CSV</span></p>
-                <input type="file" id="menuFileInput" accept=".pdf,image/*,.xlsx,.xls,.csv" onchange="handleMenuFileSelected(event)" style="display:none;">
+                <p id="menuDropzoneText"><strong>Click or drag menu here</strong><br><span>Supports PDF, Images, Excel
+                    (.xlsx, .xls), or CSV</span></p>
+                <input type="file" id="menuFileInput" accept=".pdf,image/*,.xlsx,.xls,.csv"
+                  onchange="handleMenuFileSelected(event)" style="display:none;">
               </div>
               <button id="extractBtn" class="btn btn-primary w-100" onclick="startExtraction()" disabled>
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-                Extract Menu with Gemini AI
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+                </svg>
+                Extract Menu
               </button>
             </div>
           </div>
@@ -106,21 +142,25 @@
           <!-- Right Column: Batch Store Settings -->
           <div class="card glass batch-settings-card">
             <div class="card-header">
-              <span class="step-num" style="background: var(--company-wash); color: var(--company-forest); border-color: var(--company-light);">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+              <span class="step-num"
+                style="background: var(--company-wash); color: var(--company-forest); border-color: var(--company-light);">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <circle cx="12" cy="12" r="3" />
+                  <path
+                    d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
+                </svg>
               </span>
               <div>
                 <h3>Batch Store Settings</h3>
-                <p>Default store parameters & operating hours applied across all exported dishes</p>
               </div>
             </div>
             <div class="card-body">
               <div class="batch-settings-grid">
-                <div class="batch-field">
+                <div class="batch-field production-only-field" style="display: none;">
                   <label>Store ID</label>
                   <input type="number" id="batchStoreId" value="95" title="Store ID">
                 </div>
-                <div class="batch-field">
+                <div class="batch-field production-only-field" style="display: none;">
                   <label>Module</label>
                   <select id="batchModuleId" title="Module">
                     <option value="3" selected>Food</option>
@@ -141,7 +181,8 @@
                 <!-- Price Increase / Markup Panel -->
                 <div class="batch-field">
                   <label>Price Increase</label>
-                  <input type="number" id="batchMarkupValue" value="0" min="0" step="1" placeholder="0" title="Increase menu prices globally" oninput="handleMarkupSettingChange()">
+                  <input type="number" id="batchMarkupValue" value="0" min="0" step="1" placeholder="0"
+                    title="Increase menu prices globally" oninput="handleMarkupSettingChange()">
                 </div>
                 <div class="batch-field">
                   <label>Increase Type</label>
@@ -151,7 +192,8 @@
                   </select>
                 </div>
                 <div class="batch-field span-2 markup-checkbox-field">
-                  <label class="custom-checkbox-container" title="When checked, portion sizes and variation prices will also be increased">
+                  <label class="custom-checkbox-container"
+                    title="When checked, portion sizes and variation prices will also be increased">
                     <input type="checkbox" id="batchMarkupVariations" onchange="handleMarkupSettingChange()">
                     <span class="custom-checkmark"></span>
                     <span class="checkbox-label-text">Apply price increase to Variations & Portion sizes</span>
@@ -162,7 +204,11 @@
                 <div class="batch-timing-panel span-2">
                   <div class="timing-panel-header">
                     <div class="timing-header-title">
-                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                        stroke-width="2.2">
+                        <circle cx="12" cy="12" r="10" />
+                        <polyline points="12 6 12 12 16 14" />
+                      </svg>
                       <span>Store Operating Hours</span>
                     </div>
                     <div class="timing-preset-wrapper">
@@ -180,25 +226,42 @@
                   <div class="timing-inputs-row">
                     <div class="timing-box">
                       <span class="timing-tag">
-                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 14 14"/></svg>
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                          stroke-width="2.5">
+                          <circle cx="12" cy="12" r="10" />
+                          <polyline points="12 6 12 12 14 14" />
+                        </svg>
                         Available Starts
                       </span>
                       <div class="time-input-container">
-                        <input type="time" step="1" id="batchTimeStarts" value="08:00:00" title="Available Starts (HH:MM:SS)" onchange="document.getElementById('batchTimePreset').value=''; syncStoreTimingToItems();">
+                        <input type="time" step="1" id="batchTimeStarts" value="08:00:00"
+                          title="Available Starts (HH:MM:SS)"
+                          onchange="document.getElementById('batchTimePreset').value=''; syncStoreTimingToItems();">
                       </div>
                     </div>
 
                     <div class="timing-arrow" title="operating interval">
-                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                        stroke-width="2.5">
+                        <line x1="5" y1="12" x2="19" y2="12" />
+                        <polyline points="12 5 19 12 12 19" />
+                      </svg>
                     </div>
 
                     <div class="timing-box">
                       <span class="timing-tag">
-                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                          stroke-width="2.5">
+                          <circle cx="12" cy="12" r="10" />
+                          <line x1="12" y1="8" x2="12" y2="12" />
+                          <line x1="12" y1="16" x2="12.01" y2="16" />
+                        </svg>
                         Available Ends
                       </span>
                       <div class="time-input-container">
-                        <input type="time" step="1" id="batchTimeEnds" value="23:55:00" title="Available Ends (HH:MM:SS)" onchange="document.getElementById('batchTimePreset').value=''; syncStoreTimingToItems();">
+                        <input type="time" step="1" id="batchTimeEnds" value="23:55:00"
+                          title="Available Ends (HH:MM:SS)"
+                          onchange="document.getElementById('batchTimePreset').value=''; syncStoreTimingToItems();">
                       </div>
                     </div>
                   </div>
@@ -231,17 +294,22 @@
               </div>
               <div style="display: flex; align-items: center; gap: 6px;">
                 <span id="previewDocName" class="file-tag">No file loaded</span>
-                <button type="button" class="preview-close-btn" id="closeDocPreviewBtn" onclick="toggleDocPreview(false)" title="Hide Original Menu (Expand Table to Full Width)" aria-label="Close Preview">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                <button type="button" class="preview-close-btn" id="closeDocPreviewBtn"
+                  onclick="toggleDocPreview(false)" title="Hide Original Menu (Expand Table to Full Width)"
+                  aria-label="Close Preview">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                    <line x1="18" y1="6" x2="6" y2="18"></line>
+                    <line x1="6" y1="6" x2="18" y2="18"></line>
+                  </svg>
                 </button>
               </div>
             </div>
             <div class="preview-content" id="previewContent">
               <div class="empty-state">
                 <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-                  <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
-                  <circle cx="8.5" cy="8.5" r="1.5"/>
-                  <polyline points="21 15 16 10 5 21"/>
+                  <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+                  <circle cx="8.5" cy="8.5" r="1.5" />
+                  <polyline points="21 15 16 10 5 21" />
                 </svg>
                 <p>Upload a menu to preview pages here</p>
               </div>
@@ -250,28 +318,53 @@
 
           <!-- Right: Interactive Data Table -->
           <div class="table-panel glass">
-            <div class="panel-header">
-              <div style="display: flex; align-items: center; gap: 12px;">
-                <button type="button" id="showDocPreviewBtn" class="show-doc-preview-btn" onclick="toggleDocPreview(true)" style="display: none;" title="Show Original Menu Document Preview">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
-                  <span>Show Original Menu</span>
+            <div class="panel-header table-panel-header">
+              <div class="table-header-top">
+                <button type="button" id="showDocPreviewBtn" class="show-doc-preview-btn active"
+                  onclick="toggleDocPreview()" title="Toggle Original Menu Document Preview">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                    <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+                    <line x1="9" y1="3" x2="9" y2="21" />
+                  </svg>
                 </button>
-                <div>
-                  <h4>Extracted Menu Items (21-Column Actual Portal Ready)</h4>
-                  <p class="text-muted"><span id="itemsCountBadge">0</span> items mapped with Category IDs. Edit or adjust before generating.</p>
+                <div class="table-title-block">
+                  <h4>Extracted Menu Items</h4>
+                  <p class="text-muted"><span id="itemsCountBadge">0</span> items mapped with Category IDs &amp;
+                    variations. Edit or adjust before exporting.</p>
                 </div>
               </div>
               <div class="table-actions">
-                <button id="generateDescBtn" class="btn btn-sm btn-secondary" onclick="generateAIDescriptions()" title="Generate appetizing 10-15 word culinary descriptions using Gemini AI for items without descriptions">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg> ✨ Generate AI Descriptions
-                </button>
-                <button class="btn btn-sm btn-secondary" onclick="addNewRow()">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg> Add Row
-                </button>
-                <button id="downloadSheetBtn" class="btn btn-sm btn-success" onclick="generateAndDownloadExcel()" disabled>
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-                  Export Formatted Excel
-                </button>
+                <div class="table-actions-left">
+                  <button id="generateDescBtn" class="btn btn-sm btn-secondary" onclick="generateAIDescriptions()"
+                    title="Generate appetizing 10-15 word culinary descriptions using Gemini AI for items without descriptions">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path
+                        d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83" />
+                    </svg> ✨ Generate AI Descriptions
+                  </button>
+                  <button class="btn btn-sm btn-secondary" onclick="addNewRow()">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <line x1="12" y1="5" x2="12" y2="19" />
+                      <line x1="5" y1="12" x2="19" y2="12" />
+                    </svg> Add Row
+                  </button>
+                </div>
+                <div class="export-action-group">
+                  <select id="exportFormatSelect" class="export-format-select"
+                    onchange="handleExportFormatChange(this.value)" title="Choose Excel export format">
+                    <option value="staging_13col" selected>Store Import Format (13-Col)</option>
+                    <option value="production_21col">Bulk Import Format (21-Col)</option>
+                  </select>
+                  <button id="downloadSheetBtn" class="btn btn-sm btn-success" onclick="generateAndDownloadExcel()"
+                    disabled>
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                      <polyline points="7 10 12 15 17 10" />
+                      <line x1="12" y1="15" x2="12" y2="3" />
+                    </svg>
+                    Export Formatted Excel
+                  </button>
+                </div>
               </div>
             </div>
 
@@ -282,9 +375,11 @@
                     <th style="width: 240px; min-width: 240px;">Category & Turtu ID</th>
                     <th style="width: 220px; min-width: 220px;">Item Name</th>
                     <th style="width: 145px; min-width: 145px;">
-                      <div class="price-header-wrapper" title="Price in rupees. Toggle circle to apply/bypass price increase for all items">
+                      <div class="price-header-wrapper"
+                        title="Price in rupees. Toggle circle to apply/bypass price increase for all items">
                         <label class="round-check-wrapper" title="Toggle price increase for all items">
-                          <input type="checkbox" id="masterMarkupToggle" checked onchange="toggleAllMarkup(this.checked)">
+                          <input type="checkbox" id="masterMarkupToggle" checked
+                            onchange="toggleAllMarkup(this.checked)">
                           <span class="round-check-mark"></span>
                         </label>
                         <span>Price (₹)</span>
@@ -299,7 +394,8 @@
                 </thead>
                 <tbody id="menuItemsBody">
                   <tr class="empty-row">
-                    <td colspan="8" class="text-center text-muted">Upload a menu document and click "Extract Menu with Gemini AI" to populate the sheet.</td>
+                    <td colspan="8" class="text-center text-muted">Upload a menu document and click "Extract Menu" to
+                      populate the sheet.</td>
                   </tr>
                 </tbody>
               </table>
@@ -313,31 +409,52 @@
         <div class="categories-panel-container">
           <!-- Header Card -->
           <div class="card glass">
-            <div class="card-header" style="justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px;">
+            <div class="card-header"
+              style="justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px;">
               <div>
                 <div style="display: flex; align-items: center; gap: 12px;">
                   <span class="icon-circle teal">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+                      <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+                    </svg>
                   </span>
                   <div>
-                    <h2 style="font-size: 1.25rem; font-weight: 700; color: var(--company-dark);">Category Taxonomy Registry</h2>
-                    <p style="font-size: 0.825rem; color: var(--text-secondary);">Portal category dictionary & IDs used by Gemini AI to classify food items accurately.</p>
+                    <h2 style="font-size: 1.25rem; font-weight: 700; color: var(--company-dark);">Category Taxonomy
+                      Registry</h2>
+                    <p style="font-size: 0.825rem; color: var(--text-secondary);">Portal category dictionary & IDs used
+                      by Gemini AI to classify food items accurately.</p>
                   </div>
                 </div>
               </div>
 
-              <div class="category-header-actions" style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
-                <button type="button" class="btn btn-primary" onclick="toggleAddCategoryCard()" id="toggleAddCategoryBtn" style="white-space: nowrap;">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+              <div class="category-header-actions"
+                style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                <button type="button" class="btn btn-primary" onclick="toggleAddCategoryCard()"
+                  id="toggleAddCategoryBtn" style="white-space: nowrap;">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <line x1="12" y1="5" x2="12" y2="19"></line>
+                    <line x1="5" y1="12" x2="19" y2="12"></line>
+                  </svg>
                   Add Category
                 </button>
                 <label class="btn btn-secondary btn-file" style="cursor: pointer;">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                    <polyline points="17 8 12 3 7 8" />
+                    <line x1="12" y1="3" x2="12" y2="15" />
+                  </svg>
                   Upload (.csv, .xlsx)
-                  <input type="file" id="categoryUploadInput" accept=".csv,.xlsx,.xls" onchange="uploadCategoryFile(event)" style="display:none;">
+                  <input type="file" id="categoryUploadInput" accept=".csv,.xlsx,.xls"
+                    onchange="uploadCategoryFile(event)" style="display:none;">
                 </label>
-                <button type="button" class="btn btn-secondary" onclick="exportCategoriesCsv()" title="Download current categories as CSV">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                <button type="button" class="btn btn-secondary" onclick="exportCategoriesCsv()"
+                  title="Download current categories as CSV">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                    <polyline points="7 10 12 15 17 10" />
+                    <line x1="12" y1="15" x2="12" y2="3" />
+                  </svg>
                   Export CSV
                 </button>
               </div>
@@ -346,25 +463,39 @@
             <!-- Search & Filter Bar -->
             <div class="card-body" style="padding-top: 10px;">
               <!-- Collapsible Add Category Card -->
-              <div id="addCategoryCard" class="add-category-card" style="display: none; background: var(--company-wash); border: 1.5px solid var(--company-light); border-radius: var(--radius-md); padding: 14px 18px; margin-bottom: 16px; animation: fadeIn 0.2s ease;">
+              <div id="addCategoryCard" class="add-category-card"
+                style="display: none; background: var(--company-wash); border: 1.5px solid var(--company-light); border-radius: var(--radius-md); padding: 14px 18px; margin-bottom: 16px; animation: fadeIn 0.2s ease;">
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
-                  <h4 style="margin: 0; font-size: 0.9rem; color: var(--company-dark); font-weight: 700; display: flex; align-items: center; gap: 8px;">
-                    <span class="icon-circle teal" style="width: 22px; height: 22px; font-size: 0.8rem; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--company-mist); color: var(--company-teal); font-weight: bold;">+</span>
+                  <h4
+                    style="margin: 0; font-size: 0.9rem; color: var(--company-dark); font-weight: 700; display: flex; align-items: center; gap: 8px;">
+                    <span class="icon-circle teal"
+                      style="width: 22px; height: 22px; font-size: 0.8rem; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--company-mist); color: var(--company-teal); font-weight: bold;">+</span>
                     Add New Category to Registry
                   </h4>
-                  <button type="button" onclick="toggleAddCategoryCard()" style="background: none; border: none; font-size: 1.2rem; color: var(--text-muted); cursor: pointer; padding: 0 4px; line-height: 1;" title="Close">&times;</button>
+                  <button type="button" onclick="toggleAddCategoryCard()"
+                    style="background: none; border: none; font-size: 1.2rem; color: var(--text-muted); cursor: pointer; padding: 0 4px; line-height: 1;"
+                    title="Close">&times;</button>
                 </div>
-                <div style="display: grid; grid-template-columns: 160px 1fr auto; gap: 12px; align-items: end;">
+                <div class="add-category-grid">
                   <div>
-                    <label style="display: block; font-size: 0.74rem; font-weight: 700; color: var(--company-forest); margin-bottom: 4px;">Category ID *</label>
-                    <input type="text" id="newCategoryIdInput" class="form-control" placeholder="e.g. 105" style="font-family: 'JetBrains Mono', monospace; font-size: 0.84rem;" onkeydown="if(event.key==='Enter') submitNewCategory()">
+                    <label
+                      style="display: block; font-size: 0.74rem; font-weight: 700; color: var(--company-forest); margin-bottom: 4px;">Category
+                      ID *</label>
+                    <input type="text" id="newCategoryIdInput" class="form-control" placeholder="e.g. 105"
+                      style="font-family: 'JetBrains Mono', monospace; font-size: 0.84rem;"
+                      onkeydown="if(event.key==='Enter') submitNewCategory()">
                   </div>
                   <div>
-                    <label style="display: block; font-size: 0.74rem; font-weight: 700; color: var(--company-forest); margin-bottom: 4px;">Category Name *</label>
-                    <input type="text" id="newCategoryNameInput" class="form-control" placeholder="e.g. Mandi & Kabsa, Desserts, Shakes..." style="font-size: 0.84rem;" onkeydown="if(event.key==='Enter') submitNewCategory()">
+                    <label
+                      style="display: block; font-size: 0.74rem; font-weight: 700; color: var(--company-forest); margin-bottom: 4px;">Category
+                      Name *</label>
+                    <input type="text" id="newCategoryNameInput" class="form-control"
+                      placeholder="e.g. Mandi & Kabsa, Desserts, Shakes..." style="font-size: 0.84rem;"
+                      onkeydown="if(event.key==='Enter') submitNewCategory()">
                   </div>
                   <div>
-                    <button type="button" class="btn btn-primary btn-sm" id="saveCategoryBtn" onclick="submitNewCategory()" style="height: 38px; padding: 0 18px; white-space: nowrap;">
+                    <button type="button" class="btn btn-primary btn-sm" id="saveCategoryBtn"
+                      onclick="submitNewCategory()" style="height: 38px; padding: 0 18px; white-space: nowrap;">
                       <span id="saveCategoryBtnText">+ Save Category</span>
                     </button>
                   </div>
@@ -373,8 +504,15 @@
 
               <div class="category-filter-bar">
                 <div class="search-input-wrapper" style="flex: 1; position: relative;">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--text-muted);"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-                  <input type="text" id="categorySearchInput" class="form-control" placeholder="Search categories by name or numeric ID (e.g. 76, Biryani, Shawarma)..." oninput="filterCategoriesTable(this.value)" style="padding-left: 40px; border-radius: var(--radius-pill);">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    style="position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--text-muted);">
+                    <circle cx="11" cy="11" r="8" />
+                    <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                  </svg>
+                  <input type="text" id="categorySearchInput" class="form-control"
+                    placeholder="Search categories by name or numeric ID (e.g. 76, Biryani, Shawarma)..."
+                    oninput="filterCategoriesTable(this.value)"
+                    style="padding-left: 40px; border-radius: var(--radius-pill);">
                 </div>
                 <div class="filter-count-badge" id="categoryFilterCountBadge">
                   {{ category_count }} categories active
@@ -382,7 +520,8 @@
               </div>
 
               <!-- Categories Table Container -->
-              <div class="table-container categories-table-wrapper" style="margin-top: 16px; max-height: 540px; overflow-y: auto;">
+              <div class="table-container categories-table-wrapper"
+                style="margin-top: 16px; max-height: 540px; overflow-y: auto;">
                 <table class="categories-table">
                   <thead>
                     <tr>
@@ -407,55 +546,82 @@
       <datalist id="categoriesDatalist"></datalist>
 
       <!-- Variation Editor Modal -->
-      <div class="modal-overlay" id="variationModal" style="display: none;" onclick="handleModalOverlayClick(event, 'variationModal')">
+      <div class="modal-overlay" id="variationModal" style="display: none;"
+        onclick="handleModalOverlayClick(event, 'variationModal')">
         <div class="modal-card" style="max-width: 580px;">
           <div class="modal-header">
             <div>
               <h3 id="varModalTitle">Edit Variations</h3>
-              <p class="text-muted" style="font-size: 0.78rem; margin-top: 2px;" id="varModalSubtitle">Configure portion sizes, pricing and choices</p>
+              <p class="text-muted" style="font-size: 0.78rem; margin-top: 2px;" id="varModalSubtitle">Configure portion
+                sizes, pricing and choices</p>
             </div>
             <button type="button" class="modal-close-btn" onclick="closeVariationModal()" title="Close">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <line x1="18" y1="6" x2="6" y2="18"></line>
+                <line x1="6" y1="6" x2="18" y2="18"></line>
+              </svg>
             </button>
           </div>
-          
+
           <div class="modal-body">
             <!-- Quick Presets -->
             <div style="margin-bottom: 16px;">
-              <label style="font-size: 0.78rem; font-weight: 600; color: var(--text-secondary); margin-bottom: 6px; display: block;">Quick Presets</label>
+              <label
+                style="font-size: 0.78rem; font-weight: 600; color: var(--text-secondary); margin-bottom: 6px; display: block;">Quick
+                Presets</label>
               <div style="display: flex; flex-wrap: wrap; gap: 8px;">
-                <button type="button" class="preset-chip" onclick="applyVariationPreset('half_full')">Half / Full</button>
-                <button type="button" class="preset-chip" onclick="applyVariationPreset('s_m_l')">Small / Med / Large</button>
-                <button type="button" class="preset-chip" onclick="applyVariationPreset('reg_large')">Regular / Large</button>
-                <button type="button" class="preset-chip" onclick="applyVariationPreset('flavors_same_price')">Flavors / Varieties (+₹0)</button>
-                <button type="button" class="preset-chip" onclick="applyVariationPreset('addon')" style="color: var(--company-teal); font-weight: 700; border-color: var(--company-teal); background: var(--company-wash);">+ Add-on (Multi/Optional)</button>
-                <button type="button" class="preset-chip" onclick="applyVariationPreset('q_h_f')">Quarter / Half / Full</button>
-                <button type="button" class="preset-chip" onclick="applyVariationPreset('clear')" style="color: var(--danger); border-color: var(--danger-border); background: var(--danger-bg);">Clear Variations</button>
+                <button type="button" class="preset-chip" onclick="applyVariationPreset('half_full')">Half /
+                  Full</button>
+                <button type="button" class="preset-chip" onclick="applyVariationPreset('s_m_l')">Small / Med /
+                  Large</button>
+                <button type="button" class="preset-chip" onclick="applyVariationPreset('reg_large')">Regular /
+                  Large</button>
+                <button type="button" class="preset-chip" onclick="applyVariationPreset('flavors_same_price')">Flavors /
+                  Varieties (+₹0)</button>
+                <button type="button" class="preset-chip" onclick="applyVariationPreset('addon')"
+                  style="color: var(--company-teal); font-weight: 700; border-color: var(--company-teal); background: var(--company-wash);">+
+                  Add-on (Multi/Optional)</button>
+                <button type="button" class="preset-chip" onclick="applyVariationPreset('q_h_f')">Quarter / Half /
+                  Full</button>
+                <button type="button" class="preset-chip" onclick="applyVariationPreset('clear')"
+                  style="color: var(--danger); border-color: var(--danger-border); background: var(--danger-bg);">Clear
+                  Variations</button>
               </div>
             </div>
 
             <!-- Multi-Group Tabs Bar (When dish has multiple variation groups like Portion AND Add-ons) -->
-            <div id="varGroupsBar" style="display: none; margin-bottom: 14px; padding-bottom: 10px; border-bottom: 1px dashed var(--company-light); align-items: center; justify-content: space-between;">
+            <div id="varGroupsBar"
+              style="display: none; margin-bottom: 14px; padding-bottom: 10px; border-bottom: 1px dashed var(--company-light); align-items: center; justify-content: space-between;">
               <div id="varGroupTabs" style="display: flex; gap: 6px; flex-wrap: wrap;"></div>
-              <button type="button" class="btn btn-secondary btn-sm" onclick="addNewVariationGroup()" style="font-size: 0.75rem; padding: 4px 9px;">+ Add Group</button>
+              <button type="button" class="btn btn-secondary btn-sm" onclick="addNewVariationGroup()"
+                style="font-size: 0.75rem; padding: 4px 9px;">+ Add Group</button>
             </div>
 
             <!-- Group settings -->
-            <div style="display: grid; grid-template-columns: 2fr 1.3fr 1fr; gap: 12px; margin-bottom: 16px;">
+            <div class="variation-meta-grid">
               <div>
-                <label style="font-size: 0.78rem; font-weight: 600; color: var(--text-secondary); margin-bottom: 4px; display: block;">Group Title</label>
-                <input type="text" id="varGroupName" class="form-control" placeholder="e.g. Portion, Size, Add-on" value="Portion" oninput="handleVarGroupNameChange(this.value)" style="padding: 7px 10px; font-size: 0.85rem;">
+                <label
+                  style="font-size: 0.78rem; font-weight: 600; color: var(--text-secondary); margin-bottom: 4px; display: block;">Group
+                  Title</label>
+                <input type="text" id="varGroupName" class="form-control" placeholder="e.g. Portion, Size, Add-on"
+                  value="Portion" oninput="handleVarGroupNameChange(this.value)"
+                  style="padding: 7px 10px; font-size: 0.85rem;">
               </div>
               <div>
-                <label style="font-size: 0.78rem; font-weight: 600; color: var(--text-secondary); margin-bottom: 4px; display: block;">Selection Type</label>
-                <select id="varGroupType" class="form-control" style="padding: 7px 10px; font-size: 0.85rem;" onchange="handleVarGroupTypeChange(this.value)">
+                <label
+                  style="font-size: 0.78rem; font-weight: 600; color: var(--text-secondary); margin-bottom: 4px; display: block;">Selection
+                  Type</label>
+                <select id="varGroupType" class="form-control" style="padding: 7px 10px; font-size: 0.85rem;"
+                  onchange="handleVarGroupTypeChange(this.value)">
                   <option value="single">Single (Choose 1 - Mandatory)</option>
                   <option value="multiple">Multi (Add-on - Optional)</option>
                 </select>
               </div>
               <div>
-                <label style="font-size: 0.78rem; font-weight: 600; color: var(--text-secondary); margin-bottom: 4px; display: block;">Required</label>
-                <select id="varGroupRequired" class="form-control" style="padding: 7px 10px; font-size: 0.85rem;" onchange="syncFormToJson()">
+                <label
+                  style="font-size: 0.78rem; font-weight: 600; color: var(--text-secondary); margin-bottom: 4px; display: block;">Required</label>
+                <select id="varGroupRequired" class="form-control" style="padding: 7px 10px; font-size: 0.85rem;"
+                  onchange="syncFormToJson()">
                   <option value="on">On (Mandatory)</option>
                   <option value="off">Off (Optional)</option>
                 </select>
@@ -465,25 +631,35 @@
             <!-- Option rows -->
             <div style="margin-bottom: 12px;">
               <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-                <label style="font-size: 0.78rem; font-weight: 600; color: var(--text-secondary); margin: 0;">Options & Extra Pricing</label>
-                <span id="varPricingHint" style="font-size: 0.72rem; color: var(--company-teal); font-weight: 600;">Single = Base ₹0 + deltas (Mandatory) • Multi = Addon extra ₹ (Optional)</span>
+                <label style="font-size: 0.78rem; font-weight: 600; color: var(--text-secondary); margin: 0;">Options &
+                  Extra Pricing</label>
+                <span id="varPricingHint"
+                  style="font-size: 0.72rem; color: var(--company-teal); font-weight: 600;">Single = Base ₹0 + deltas
+                  (Mandatory) • Multi = Addon extra ₹ (Optional)</span>
               </div>
               <div id="variationOptionsList">
                 <!-- Populated dynamically via JS -->
               </div>
-              <button type="button" class="btn btn-secondary btn-sm" onclick="addVariationOptionRow('', '')" style="margin-top: 8px;">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg> Add Option
+              <button type="button" class="btn btn-secondary btn-sm" onclick="addVariationOptionRow('', '')"
+                style="margin-top: 8px;">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <line x1="12" y1="5" x2="12" y2="19" />
+                  <line x1="5" y1="12" x2="19" y2="12" />
+                </svg> Add Option
               </button>
             </div>
 
             <!-- Advanced Raw JSON toggle -->
-            <details style="margin-top: 14px; background: var(--company-wash); border: 1px solid var(--company-light); border-radius: var(--radius-sm); padding: 8px 12px;">
+            <details
+              style="margin-top: 14px; background: var(--company-wash); border: 1px solid var(--company-light); border-radius: var(--radius-sm); padding: 8px 12px;">
               <summary style="font-size: 0.75rem; color: var(--company-teal); cursor: pointer; font-weight: 600;">
                 Advanced: View / Edit Raw JSON
               </summary>
               <div style="margin-top: 8px;">
-                <textarea id="varRawJson" class="form-control" rows="5" style="font-family: 'JetBrains Mono', monospace; font-size: 0.75rem; white-space: pre;"></textarea>
-                <p style="font-size: 0.7rem; color: var(--text-muted); margin-top: 4px;">Edits here sync automatically if valid JSON.</p>
+                <textarea id="varRawJson" class="form-control" rows="5"
+                  style="font-family: 'JetBrains Mono', monospace; font-size: 0.75rem; white-space: pre;"></textarea>
+                <p style="font-size: 0.7rem; color: var(--text-muted); margin-top: 4px;">Edits here sync automatically
+                  if valid JSON.</p>
               </div>
             </details>
           </div>
@@ -496,54 +672,86 @@
       </div>
 
       <!-- Gemini API Key Pool Manager Modal (Round-Robin & Write-Only) -->
-      <div class="modal-overlay" id="apiKeyModal" style="display: none;" onclick="handleModalOverlayClick(event, 'apiKeyModal')">
+      <div class="modal-overlay" id="apiKeyModal" style="display: none;"
+        onclick="handleModalOverlayClick(event, 'apiKeyModal')">
         <div class="modal-card key-pool-modal" style="max-width: 680px; width: 92%;">
           <div class="modal-header">
             <div>
               <div style="display: flex; align-items: center; gap: 8px;">
                 <h3 style="margin: 0; font-size: 1.15rem; color: var(--company-dark);">Gemini API Key Pool Manager</h3>
-                <span class="badge" style="background: var(--company-mist); color: var(--company-forest); font-size: 0.72rem; padding: 3px 8px; border-radius: 12px; font-weight: 700;">Round-Robin</span>
+                <span class="badge"
+                  style="background: var(--company-mist); color: var(--company-forest); font-size: 0.72rem; padding: 3px 8px; border-radius: 12px; font-weight: 700;">Round-Robin</span>
               </div>
               <p class="text-muted" style="font-size: 0.78rem; margin-top: 4px;">
-                Sequentially load-balances extraction requests across active keys (Key 1 &rarr; Key 2 &rarr; Key 3) with automatic failover.
+                Sequentially load-balances extraction requests across active keys (Key 1 &rarr; Key 2 &rarr; Key 3) with
+                automatic failover.
               </p>
             </div>
             <button type="button" class="modal-close-btn" onclick="closeApiKeyModal()" title="Close">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <line x1="18" y1="6" x2="6" y2="18"></line>
+                <line x1="6" y1="6" x2="18" y2="18"></line>
+              </svg>
             </button>
           </div>
-          
+
           <div class="modal-body" style="padding: 16px 20px;">
             <!-- Storage Backend Banner -->
-            <div class="storage-info-bar" style="display: flex; align-items: center; justify-content: space-between; background: var(--bg-secondary, #f8fafc); border: 1px solid var(--border-color, #e2e8f0); border-radius: var(--radius-sm, 6px); padding: 8px 12px; margin-bottom: 14px; font-size: 0.78rem;">
+            <div class="storage-info-bar"
+              style="display: flex; align-items: center; justify-content: space-between; background: var(--bg-secondary, #f8fafc); border: 1px solid var(--border-color, #e2e8f0); border-radius: var(--radius-sm, 6px); padding: 8px 12px; margin-bottom: 14px; font-size: 0.78rem;">
               <div style="display: flex; align-items: center; gap: 6px; color: var(--text-secondary);">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="9" ry="3"></ellipse><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path></svg>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <ellipse cx="12" cy="5" rx="9" ry="3"></ellipse>
+                  <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path>
+                  <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path>
+                </svg>
                 <span>Database Engine:</span>
-                <strong id="modalStorageLabel" style="color: var(--company-forest); font-weight: 700;">{{ storage_info.label }}</strong>
+                <strong id="modalStorageLabel" style="color: var(--company-forest); font-weight: 700;">{{
+                  storage_info.label }}</strong>
               </div>
             </div>
 
             <!-- Add New Key Form -->
-            <div class="add-key-card" style="background: var(--company-wash); border: 1px solid var(--company-light); border-radius: var(--radius-md); padding: 14px 16px; margin-bottom: 16px;">
-              <h4 style="margin: 0 0 10px; font-size: 0.86rem; color: var(--company-dark); display: flex; align-items: center; gap: 6px;">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+            <div class="add-key-card"
+              style="background: var(--company-wash); border: 1px solid var(--company-light); border-radius: var(--radius-md); padding: 14px 16px; margin-bottom: 16px;">
+              <h4
+                style="margin: 0 0 10px; font-size: 0.86rem; color: var(--company-dark); display: flex; align-items: center; gap: 6px;">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <line x1="12" y1="5" x2="12" y2="19"></line>
+                  <line x1="5" y1="12" x2="19" y2="12"></line>
+                </svg>
                 Add API Key to Pool
               </h4>
-              <div style="display: grid; grid-template-columns: 1fr 140px auto; gap: 10px; align-items: start;">
+              <div class="add-key-grid">
                 <div style="position: relative;">
-                  <input type="password" id="newApiKeyInput" class="form-control" placeholder="Enter Gemini API Key (AIzaSy...)" style="font-family: 'JetBrains Mono', monospace; font-size: 0.82rem; padding-right: 36px;">
-                  <button type="button" onclick="toggleNewKeyVisibility()" style="position: absolute; right: 8px; top: 50%; transform: translateY(-50%); background: none; border: none; color: var(--text-muted); cursor: pointer; padding: 4px;" title="Toggle Visibility">
-                    <svg id="newKeyEyeIcon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                  <input type="password" id="newApiKeyInput" class="form-control"
+                    placeholder="Enter Gemini API Key (AIzaSy...)"
+                    style="font-family: 'JetBrains Mono', monospace; font-size: 0.82rem; padding-right: 36px;">
+                  <button type="button" onclick="toggleNewKeyVisibility()"
+                    style="position: absolute; right: 8px; top: 50%; transform: translateY(-50%); background: none; border: none; color: var(--text-muted); cursor: pointer; padding: 4px;"
+                    title="Toggle Visibility">
+                    <svg id="newKeyEyeIcon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                      stroke-width="2">
+                      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                      <circle cx="12" cy="12" r="3" />
+                    </svg>
                   </button>
                 </div>
-                <input type="text" id="newApiKeyLabel" class="form-control" placeholder="Label (e.g. Account 2)" style="font-size: 0.82rem;">
-                <button type="button" class="btn btn-primary btn-sm" id="addKeyBtn" onclick="submitNewApiKey()" style="white-space: nowrap; height: 36px; padding: 0 14px;">
+                <input type="text" id="newApiKeyLabel" class="form-control" placeholder="Label (e.g. Account 2)"
+                  style="font-size: 0.82rem;">
+                <button type="button" class="btn btn-primary btn-sm" id="addKeyBtn" onclick="submitNewApiKey()"
+                  style="white-space: nowrap; height: 36px; padding: 0 14px;">
                   <span id="addKeyBtnText">+ Add & Verify</span>
                 </button>
               </div>
-              <p style="font-size: 0.74rem; color: var(--text-muted); margin: 8px 0 0; display: flex; align-items: center; gap: 5px;">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
-                <strong>Write-Only Security:</strong> Once added, keys are stored on the server and masked. They can never be viewed or copied from the UI, only tested or deleted.
+              <p
+                style="font-size: 0.74rem; color: var(--text-muted); margin: 8px 0 0; display: flex; align-items: center; gap: 5px;">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                  <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                </svg>
+                <strong>Write-Only Security:</strong> Once added, keys are stored on the server and masked. They can
+                never be viewed or copied from the UI, only tested or deleted.
               </p>
             </div>
 
@@ -552,17 +760,25 @@
               <div style="font-size: 0.86rem; font-weight: 700; color: var(--company-dark);">
                 Configured Key Pool (<span id="keyPoolCountText">0</span>)
               </div>
-              <button type="button" class="btn btn-secondary btn-sm" id="checkAllKeysBtn" onclick="checkAllApiKeys()" style="font-size: 0.78rem; padding: 5px 12px; display: inline-flex; align-items: center; gap: 6px;">
-                <svg id="checkAllKeysIcon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M23 4v6h-6"></path><path d="M1 20v-6h6"></path><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
+              <button type="button" class="btn btn-secondary btn-sm" id="checkAllKeysBtn" onclick="checkAllApiKeys()"
+                style="font-size: 0.78rem; padding: 5px 12px; display: inline-flex; align-items: center; gap: 6px;">
+                <svg id="checkAllKeysIcon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                  stroke-width="2.2">
+                  <path d="M23 4v6h-6"></path>
+                  <path d="M1 20v-6h6"></path>
+                  <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
+                </svg>
                 <span id="checkAllKeysBtnText">Check All API Status</span>
               </button>
             </div>
 
             <!-- Keys Table -->
-            <div class="key-pool-table-wrapper" style="max-height: 250px; overflow-y: auto; border: 1px solid var(--border-color); border-radius: var(--radius-sm);">
+            <div class="key-pool-table-wrapper"
+              style="max-height: 250px; overflow-y: auto; border: 1px solid var(--border-color); border-radius: var(--radius-sm);">
               <table class="key-pool-table" style="width: 100%; border-collapse: collapse; font-size: 0.8rem;">
                 <thead style="background: var(--bg-tertiary); position: sticky; top: 0; z-index: 1;">
-                  <tr style="text-align: left; color: var(--text-secondary); border-bottom: 1px solid var(--border-color);">
+                  <tr
+                    style="text-align: left; color: var(--text-secondary); border-bottom: 1px solid var(--border-color);">
                     <th style="padding: 8px 12px; font-weight: 600;">Label</th>
                     <th style="padding: 8px 12px; font-weight: 600;">Masked Key</th>
                     <th style="padding: 8px 12px; font-weight: 600;">Status & Latency</th>
@@ -581,7 +797,8 @@
             </div>
 
             <div style="margin-top: 14px; display: flex; justify-content: space-between; align-items: center;">
-              <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener noreferrer" style="font-size: 0.76rem; color: var(--company-teal); text-decoration: underline; display: inline-flex; align-items: center; gap: 4px;">
+              <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener noreferrer"
+                style="font-size: 0.76rem; color: var(--company-teal); text-decoration: underline; display: inline-flex; align-items: center; gap: 4px;">
                 Get extra free Gemini API keys from Google AI Studio &rarr;
               </a>
               <span style="font-size: 0.74rem; color: var(--text-muted);" id="keyPoolRotationStatusText">
@@ -604,4 +821,5 @@
 
   <script src="/static/js/app.js?v={{ cache_id }}"></script>
 </body>
+
 </html>

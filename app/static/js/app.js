@@ -3,7 +3,9 @@ let state = {
   menuFile: null,
   extractedItems: [],
   referenceSheets: [],
-  selectedTemplate: null,
+  exportFormats: [],
+  selectedTemplate: 'actual_menu_upload_staging.xlsx',
+  selectedExportFormat: 'staging_13col',
   categories: []
 };
 
@@ -17,6 +19,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initBatchSettings();
   initApiKeyStatus();
   initOutputMode();
+  initExportFormat();
 
   // Restore preview panel collapse state preference
   try {
@@ -90,9 +93,9 @@ function updateOutputModeUI(mode) {
   const extractBtn = document.getElementById('extractBtn');
   if (extractBtn) {
     if (mode === 'stream') {
-      extractBtn.setAttribute('title', 'Extract Menu with Gemini AI (Live Streaming)');
+      extractBtn.setAttribute('title', 'Extract Menu (Live Streaming)');
     } else {
-      extractBtn.setAttribute('title', 'Extract Menu with Gemini AI (One-Time Output)');
+      extractBtn.setAttribute('title', 'Extract Menu (One-Time Output)');
     }
   }
   const genBtn = document.getElementById('generateDescBtn');
@@ -174,21 +177,68 @@ function switchMainTab(tabName) {
 // 2. Reference Sheets & Category Taxonomy
 // =====================================================================
 
+function syncBatchSettingsForFormat(formatId) {
+  const showProductionFields = formatId === 'production_21col';
+  document.querySelectorAll('.production-only-field').forEach(el => {
+    el.style.display = showProductionFields ? '' : 'none';
+  });
+}
+
+function initExportFormat() {
+  let saved = 'staging_13col';
+  try {
+    const stored = localStorage.getItem('menu_export_format');
+    if (stored === 'staging_13col' || stored === 'production_21col') {
+      saved = stored;
+    }
+  } catch (e) {}
+  state.selectedExportFormat = saved;
+  const selectEl = document.getElementById('exportFormatSelect');
+  if (selectEl) {
+    selectEl.value = saved;
+  }
+  syncBatchSettingsForFormat(saved);
+}
+
+function handleExportFormatChange(formatId) {
+  state.selectedExportFormat = formatId || 'staging_13col';
+  syncBatchSettingsForFormat(state.selectedExportFormat);
+  const matched = (state.exportFormats || []).find(f => f.id === state.selectedExportFormat);
+  if (matched && matched.filename) {
+    state.selectedTemplate = matched.filename;
+  } else {
+    state.selectedTemplate = state.selectedExportFormat === 'production_21col'
+      ? 'actual_menu_format.xlsx'
+      : 'actual_menu_upload_staging.xlsx';
+  }
+  try {
+    localStorage.setItem('menu_export_format', state.selectedExportFormat);
+  } catch (e) {}
+  const label = matched ? matched.label : (state.selectedExportFormat === 'production_21col' ? 'Bulk Import Format (21-Col)' : 'Store Import Format (13-Col)');
+  showToast(`Export format set to ${label}`, "info");
+}
+
 async function fetchReferenceSheets() {
   try {
     const res = await fetch('/api/menu/reference-sheets');
     const data = await res.json();
     state.referenceSheets = data.sheets || [];
+    state.exportFormats = data.formats || [];
 
-    if (state.referenceSheets.length > 0) {
-      const preferred = state.referenceSheets.find(s => s.filename === 'actual_menu_format.xlsx');
-      state.selectedTemplate = preferred ? preferred.filename : state.referenceSheets[0].filename;
-    } else {
-      state.selectedTemplate = 'actual_menu_format.xlsx';
+    const selectEl = document.getElementById('exportFormatSelect');
+    if (selectEl && state.exportFormats.length > 0) {
+      selectEl.innerHTML = state.exportFormats.map(f =>
+        `<option value="${escapeHtml(f.id)}">${escapeHtml(f.label)}</option>`
+      ).join('');
+      selectEl.value = state.selectedExportFormat;
+    }
+
+    const activeFmt = state.exportFormats.find(f => f.id === state.selectedExportFormat);
+    if (activeFmt) {
+      state.selectedTemplate = activeFmt.filename;
     }
   } catch (err) {
     console.warn("Reference sheets check:", err);
-    state.selectedTemplate = 'actual_menu_format.xlsx';
   }
 }
 
@@ -277,7 +327,7 @@ function renderCategoriesTable(categories) {
         <span style="font-size: 0.78rem; font-weight: 600; color: var(--company-teal);">Active Portal ID</span>
       </td>
       <td style="text-align: center;">
-        <button type="button" class="key-delete-btn" onclick="deleteCategory('${escapeHtml(String(cat.id))}', '${escapeHtml(String(cat.name))}')" title="Delete Category from Registry">
+        <button type="button" class="key-delete-btn" data-id="${escapeHtml(String(cat.id))}" data-name="${escapeHtml(String(cat.name))}" onclick="deleteCategory(this.dataset.id, this.dataset.name)" title="Delete Category from Registry">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
         </button>
       </td>
@@ -539,6 +589,7 @@ function processMenuFile(file) {
 function toggleDocPreview(shouldShow = null) {
   const ws = document.getElementById('reviewWorkspace');
   const showBtn = document.getElementById('showDocPreviewBtn');
+  const showBtnText = document.getElementById('showDocPreviewText');
   if (!ws) return;
 
   const isCurrentlyCollapsed = ws.classList.contains('preview-collapsed');
@@ -546,11 +597,21 @@ function toggleDocPreview(shouldShow = null) {
 
   if (willBeCollapsed) {
     ws.classList.add('preview-collapsed');
-    if (showBtn) showBtn.style.display = 'inline-flex';
+    if (showBtn) {
+      showBtn.style.display = 'inline-flex';
+      showBtn.classList.remove('active');
+      showBtn.title = 'Show Original Menu Document Preview';
+    }
+    if (showBtnText) showBtnText.textContent = 'Show Menu Doc';
     try { localStorage.setItem('menu_preview_collapsed', '1'); } catch (e) {}
   } else {
     ws.classList.remove('preview-collapsed');
-    if (showBtn) showBtn.style.display = 'none';
+    if (showBtn) {
+      showBtn.style.display = 'inline-flex';
+      showBtn.classList.add('active');
+      showBtn.title = 'Hide Original Menu Document (Expand Table)';
+    }
+    if (showBtnText) showBtnText.textContent = 'Hide Menu Doc';
     try { localStorage.setItem('menu_preview_collapsed', '0'); } catch (e) {}
   }
 
@@ -1411,7 +1472,7 @@ function renderTable(items) {
   if (!items || items.length === 0) {
     tbody.innerHTML = `
       <tr class="empty-row">
-        <td colspan="8" class="text-center text-muted">Upload a menu document and click "Extract Menu with Gemini AI" to populate the sheet.</td>
+        <td colspan="8" class="text-center text-muted">Upload a menu document and click "Extract Menu" to populate the sheet.</td>
       </tr>
     `;
     return;
@@ -2343,7 +2404,7 @@ async function loadApiKeyPool() {
           <td>${statusBadge}</td>
           <td style="color: var(--text-muted); font-size: 0.74rem;">${escapeHtml(k.created_at || 'Recently')}</td>
           <td style="text-align: center;">
-            <button type="button" class="key-delete-btn" onclick="deleteApiKey('${k.id}', '${escapeHtml(k.label || 'API Key')}')" title="Delete Key from Pool">
+            <button type="button" class="key-delete-btn" data-id="${escapeHtml(String(k.id))}" data-label="${escapeHtml(k.label || 'API Key')}" onclick="deleteApiKey(this.dataset.id, this.dataset.label)" title="Delete Key from Pool">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
             </button>
           </td>
@@ -2513,7 +2574,9 @@ async function generateAndDownloadExcel() {
 
   const btn = document.getElementById('downloadSheetBtn');
   const originalHtml = btn.innerHTML;
-  btn.innerHTML = `<div class="loading-spinner-sm"></div> Exporting 21-Col Sheet...`;
+  const exportFormat = state.selectedExportFormat || 'staging_13col';
+  const formatLabel = exportFormat === 'production_21col' ? '21-Col' : '13-Col';
+  btn.innerHTML = `<div class="loading-spinner-sm"></div> Exporting ${formatLabel} Sheet...`;
   btn.disabled = true;
 
   // Collect batch settings with strict time normalization
@@ -2536,6 +2599,7 @@ async function generateAndDownloadExcel() {
         available_time_ends: itEnds
       };
     }),
+    export_format: exportFormat,
     template_filename: state.selectedTemplate,
     global_store_id: storeId,
     global_module_id: moduleId,
@@ -2554,15 +2618,19 @@ async function generateAndDownloadExcel() {
 
     if (res.ok) {
       const blob = await res.blob();
+      const disposition = res.headers.get('Content-Disposition') || '';
+      const match = disposition.match(/filename="?([^"]+)"?/i);
+      const downloadName = match ? match[1] : (exportFormat === 'production_21col' ? 'formatted_menu_upload.xlsx' : 'staging_menu_upload.xlsx');
+
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = 'actual_menu_format_upload.xlsx';
+      a.download = downloadName;
       document.body.appendChild(a);
       a.click();
       a.remove();
       window.URL.revokeObjectURL(url);
-      showToast("Excel spreadsheet downloaded successfully!", "success");
+      showToast(`Excel spreadsheet (${formatLabel}) downloaded successfully!`, "success");
     } else {
       const err = await res.json();
       showToast(`Generation failed: ${err.detail || 'Unknown error'}`, "error");

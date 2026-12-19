@@ -795,6 +795,7 @@ class AddCategoryPayload(BaseModel):
 
 class GenerateSheetPayload(BaseModel):
     items: List[MenuItemPayload]
+    export_format: Optional[str] = "staging_13col"
     template_filename: Optional[str] = None
     global_store_id: Optional[int] = 95
     global_module_id: Optional[int] = 3
@@ -883,7 +884,9 @@ async def upload_categories(file: UploadFile = File(...)):
     if not (fname.endswith(".csv") or fname.endswith(".xlsx") or fname.endswith(".xls")):
         raise HTTPException(status_code=400, detail="Only CSV (.csv) and Excel (.xlsx, .xls) files are supported for category lists.")
 
-    content = await file.read()
+    content = await file.read(MAX_UPLOAD_BYTES + 1)
+    if len(content) > MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail="Category file exceeds maximum allowed size of 25 MB.")
     if fname.endswith((".xlsx", ".xls")):
         count = category_service.load_from_excel_content(content)
     else:
@@ -906,10 +909,50 @@ async def upload_categories(file: UploadFile = File(...)):
 # REFERENCE SHEET ENDPOINTS
 # =====================================================================
 
+EXPORT_FORMATS = {
+    "staging_13col": {
+        "id": "staging_13col",
+        "label": "Store Import Format (13-Col)",
+        "filename": "actual_menu_upload_staging.xlsx",
+        "sheet_name": "sample-store-items-sample",
+        "output_filename": "staging_menu_upload.xlsx",
+        "default": True,
+        "headers": [
+            "Item Name", "Description", "Category Name", "Price", "Food Type",
+            "Available Variations", "Available Addons", "Discount", "Discount Type",
+            "Available From", "Available Till", "Tags", "Status"
+        ]
+    },
+    "production_21col": {
+        "id": "production_21col",
+        "label": "Bulk Import Format (21-Col)",
+        "filename": "actual_menu_format.xlsx",
+        "sheet_name": "Sheet1",
+        "output_filename": "formatted_menu_upload.xlsx",
+        "default": False,
+        "headers": [
+            "Id", "Name", "Description", "Image", "CategoryId", "SubCategoryId", "UnitId",
+            "Stock", "Price", "Discount", "DiscountType", "AvailableTimeStarts", "AvailableTimeEnds",
+            "Variations", "AddOns", "Attributes", "StoreId", "ModuleId",
+            "Status", "Veg", "Recommended"
+        ]
+    }
+}
+
+def _resolve_export_format(export_format: Optional[str], template_filename: Optional[str]) -> Dict[str, Any]:
+    """Resolves export format configuration from explicit format ID or template filename."""
+    if export_format and export_format in EXPORT_FORMATS:
+        return EXPORT_FORMATS[export_format]
+    if template_filename:
+        for fmt in EXPORT_FORMATS.values():
+            if fmt["filename"] == template_filename:
+                return fmt
+    return EXPORT_FORMATS["staging_13col"]
+
 @router.get("/reference-sheets")
 async def list_reference_sheets():
     """
-    Lists uploaded reference spreadsheet templates.
+    Lists uploaded reference spreadsheet templates and supported export formats.
     """
     files = []
     for f in settings.REFERENCE_DIR.glob("*.xlsx"):
@@ -917,24 +960,83 @@ async def list_reference_sheets():
             "filename": f.name,
             "size_bytes": f.stat().st_size
         })
-    return {"sheets": files}
+    formats = [
+        {
+            "id": fmt["id"],
+            "label": fmt["label"],
+            "filename": fmt["filename"],
+            "default": fmt["default"]
+        }
+        for fmt in EXPORT_FORMATS.values()
+    ]
+    return {"sheets": files, "formats": formats}
+
+MAX_UPLOAD_BYTES = 25 * 1024 * 1024  # 25 MB limit to prevent memory/disk exhaustion
+
+def _sanitize_upload_filename(filename: Optional[str], fallback: str = "upload.bin") -> str:
+    """Strips directory traversal components and unsafe characters from uploaded filenames."""
+    base = Path(filename or fallback).name
+    cleaned = re.sub(r"[^A-Za-z0-9._ -]", "_", base).strip()
+    return cleaned or fallback
+
+def _safe_resolve_under(base_dir: Path, filename: str) -> Path:
+    """Resolves a target path and guarantees it stays inside base_dir."""
+    resolved_base = base_dir.resolve()
+    target = (resolved_base / filename).resolve()
+    if not target.is_relative_to(resolved_base):
+        raise HTTPException(status_code=400, detail="Invalid filename.")
+    return target
+
+def _save_upload_with_limit(upload_file: UploadFile, destination: Path, max_bytes: int = MAX_UPLOAD_BYTES) -> None:
+    """Streams an UploadFile to disk while enforcing a strict maximum byte limit."""
+    total = 0
+    try:
+        upload_file.file.seek(0)
+    except Exception:
+        pass
+    try:
+        with open(destination, "wb") as buffer:
+            while True:
+                chunk = upload_file.file.read(1024 * 1024)
+                if not chunk:
+                    break
+                total += len(chunk)
+                if total > max_bytes:
+                    raise HTTPException(
+                        status_code=413,
+                        detail=f"Uploaded file exceeds maximum allowed size of {max_bytes // (1024 * 1024)} MB."
+                    )
+                buffer.write(chunk)
+    except Exception:
+        if destination.exists():
+            try:
+                destination.unlink()
+            except Exception:
+                pass
+        raise
+
+def _safe_excel_cell(val: Any) -> Any:
+    """Neutralizes spreadsheet formula injection for untrusted text cells."""
+    if isinstance(val, str) and val and val[0] in ("=", "+", "@", "\t", "\r"):
+        return "'" + val
+    return val
 
 @router.post("/upload-reference")
 async def upload_reference_sheet(file: UploadFile = File(...)):
     """
     Upload your master reference spreadsheet (.xlsx).
     """
-    if not file.filename.lower().endswith((".xlsx", ".xls")):
+    safe_name = _sanitize_upload_filename(file.filename, "reference.xlsx")
+    if not safe_name.lower().endswith((".xlsx", ".xls")):
         raise HTTPException(status_code=400, detail="Only Excel (.xlsx) files are supported as reference templates.")
     
-    destination = settings.REFERENCE_DIR / file.filename
-    with open(destination, "wb") as buffer:
-        shutil.copyfileobj(file.file, buffer)
+    destination = _safe_resolve_under(settings.REFERENCE_DIR, safe_name)
+    _save_upload_with_limit(file, destination)
         
     return {
         "status": "success",
-        "filename": file.filename,
-        "message": f"Reference template '{file.filename}' uploaded successfully."
+        "filename": safe_name,
+        "message": f"Reference template '{safe_name}' uploaded successfully."
     }
 
 # =====================================================================
@@ -1258,7 +1360,7 @@ async def extract_menu_items(
             detail="No file provided. Please upload a menu file."
         )
 
-    filename = upload_file.filename
+    filename = _sanitize_upload_filename(upload_file.filename, "uploaded_menu")
     ext = Path(filename).suffix.lower()
 
     if ext not in [".pdf", ".png", ".jpg", ".jpeg", ".webp", ".xlsx", ".xls", ".csv"]:
@@ -1268,9 +1370,8 @@ async def extract_menu_items(
         )
 
     session_id = uuid.uuid4().hex[:8]
-    saved_path = settings.UPLOAD_DIR / f"{session_id}_{filename}"
-    with open(saved_path, "wb") as buffer:
-        shutil.copyfileobj(upload_file.file, buffer)
+    saved_path = _safe_resolve_under(settings.UPLOAD_DIR, f"{session_id}_{filename}")
+    _save_upload_with_limit(upload_file, saved_path)
 
     pool_summary = key_manager.get_pool_summary()
     has_valid_key = pool_summary.get("has_any_key") or (api_key and len(api_key.strip()) > 8)
@@ -1587,7 +1688,7 @@ async def extract_menu_stream(
             detail="No menu file uploaded. Form field 'menu_file' or 'file' is required."
         )
 
-    filename = upload_file.filename or "uploaded_menu"
+    filename = _sanitize_upload_filename(upload_file.filename, "uploaded_menu")
     ext = Path(filename).suffix.lower()
 
     if ext not in [".pdf", ".png", ".jpg", ".jpeg", ".webp", ".xlsx", ".xls", ".csv"]:
@@ -1598,10 +1699,8 @@ async def extract_menu_stream(
 
     unique_id = uuid.uuid4().hex[:8]
     saved_filename = f"{unique_id}_{filename}"
-    saved_path = settings.UPLOAD_DIR / saved_filename
-
-    with open(saved_path, "wb") as buffer:
-        shutil.copyfileobj(upload_file.file, buffer)
+    saved_path = _safe_resolve_under(settings.UPLOAD_DIR, saved_filename)
+    _save_upload_with_limit(upload_file, saved_path)
 
     async def sse_event_generator():
         try:
@@ -1924,30 +2023,120 @@ Format strictly according to the requested JSON schema.
 # EXCEL GENERATOR (FULL 22 COLUMNS MATCHING menu_format.xlsx)
 # =====================================================================
 
+def _resolve_category_name(item: Dict[str, Any], cat_id: str) -> str:
+    """Resolves category name from item payload or taxonomy ID."""
+    cat_name = str(item.get("category_name") or "").strip()
+    if cat_name and cat_name.lower() != "general":
+        return cat_name
+    if cat_id:
+        for name, cid in category_service.categories.items():
+            if str(cid) == str(cat_id):
+                return name
+    return cat_name or "General"
+
+def _build_staging_13col_row(
+    item: Dict[str, Any],
+    payload: GenerateSheetPayload,
+    cat_id: str,
+    price_val: float,
+    norm_vars: list
+) -> list:
+    """Builds a 13-column row matching actual_menu_upload_staging.xlsx."""
+    item_name = str(item.get("name") or "").strip()
+    cat_name = _resolve_category_name(item, cat_id)
+    is_veg = str(item.get("veg", "yes")).lower() in ["yes", "true", "1", "veg"]
+    food_type = "Veg" if is_veg else "Non Veg"
+
+    variations_val = json.dumps(norm_vars, ensure_ascii=False) if norm_vars else None
+
+    raw_discount = item.get("discount") if item.get("discount") is not None else (payload.global_discount or 0.0)
+    discount_val = raw_discount if (raw_discount is not None and float(raw_discount) > 0) else None
+    discount_type = item.get("discount_type") or payload.global_discount_type or "percent"
+
+    time_starts = item.get("available_time_starts") or payload.global_available_time_starts or "08:00:00"
+    time_ends = item.get("available_time_ends") or payload.global_available_time_ends or "23:55:00"
+
+    return [
+        _safe_excel_cell(item_name),       # 1. Item Name
+        _safe_excel_cell(item.get("description")) or None,   # 2. Description
+        _safe_excel_cell(cat_name),        # 3. Category Name
+        price_val,                         # 4. Price
+        food_type,                         # 5. Food Type ("Veg" or "Non Veg")
+        variations_val,                    # 6. Available Variations (JSON or empty)
+        None,                              # 7. Available Addons
+        discount_val,                      # 8. Discount (None when 0)
+        discount_type,                     # 9. Discount Type
+        time_starts,                       # 10. Available From
+        time_ends,                         # 11. Available Till
+        None,                              # 12. Tags
+        "Active"                           # 13. Status
+    ]
+
+def _build_production_21col_row(
+    idx: int,
+    item: Dict[str, Any],
+    payload: GenerateSheetPayload,
+    cat_id: str,
+    price_val: float,
+    norm_vars: list
+) -> list:
+    """Builds a 21-column row matching actual_menu_format.xlsx strictly."""
+    base_id = 10001
+    item_id = item.get("id") or (base_id + idx)
+    item_name = str(item.get("name") or "").strip()
+    variations_json = json.dumps(norm_vars, ensure_ascii=False) if norm_vars else "[]"
+    veg_str = "yes" if str(item.get("veg", "yes")).lower() in ["yes", "true", "1", "veg"] else "no"
+
+    store_id = item.get("store_id") or payload.global_store_id or 95
+    module_id = item.get("module_id") or payload.global_module_id or 3
+    discount = item.get("discount") if item.get("discount") is not None else (payload.global_discount or 0.0)
+    discount_type = item.get("discount_type") or payload.global_discount_type or "percent"
+    time_starts = item.get("available_time_starts") or payload.global_available_time_starts or "08:00:00"
+    time_ends = item.get("available_time_ends") or payload.global_available_time_ends or "23:55:00"
+
+    return [
+        item_id,                           # 1. Id
+        _safe_excel_cell(item_name),       # 2. Name
+        _safe_excel_cell(item.get("description") or ""),     # 3. Description
+        None,                              # 4. Image (empty cell)
+        cat_id or "0",                     # 5. CategoryId (mapped to Turtu ID)
+        0,                                 # 6. SubCategoryId (strictly 0)
+        None,                              # 7. UnitId (strictly empty cell)
+        0,                                 # 8. Stock (strictly 0)
+        price_val,                         # 9. Price (as per menu)
+        discount,                          # 10. Discount
+        discount_type,                     # 11. DiscountType
+        time_starts,                       # 12. AvailableTimeStarts
+        time_ends,                         # 13. AvailableTimeEnds
+        variations_json,                   # 14. Variations (exact JSON format)
+        "[]",                              # 15. AddOns (strictly "[]")
+        "[]",                              # 16. Attributes (strictly "[]")
+        store_id,                          # 17. StoreId
+        module_id,                         # 18. ModuleId
+        "active",                          # 19. Status
+        veg_str,                           # 20. Veg ("yes" or "no")
+        item.get("recommended") or "no"    # 21. Recommended ("no")
+    ]
+
 @router.post("/generate-sheet")
 async def generate_sheet_from_items(payload: GenerateSheetPayload):
     """
-    Populates extracted items into the exact 22-column schema required by menu_format.xlsx:
-    Id, Name, Description, Image, CategoryId, SubCategoryId, UnitId, Stock, Price,
-    Discount, DiscountType, AvailableTimeStarts, AvailableTimeEnds, Variations,
-    ChoiceOptions, AddOns, Attributes, StoreId, ModuleId, Status, Veg, Recommended.
+    Populates extracted items into the selected export spreadsheet schema:
+    - 'staging_13col' (default): 13-column actual_menu_upload_staging.xlsx
+    - 'production_21col': 21-column actual_menu_format.xlsx
     """
-    template_files = list(settings.REFERENCE_DIR.glob("*.xlsx"))
-    target_template = None
-    if payload.template_filename:
-        candidate = settings.REFERENCE_DIR / payload.template_filename
-        if candidate.exists():
-            target_template = candidate
+    fmt = _resolve_export_format(payload.export_format, payload.template_filename)
+    format_id = fmt["id"]
 
-    if not target_template:
-        default_actual = settings.REFERENCE_DIR / "actual_menu_format.xlsx"
-        if default_actual.exists():
-            target_template = default_actual
-        elif template_files:
-            target_template = template_files[0]
+    target_template = settings.REFERENCE_DIR / fmt["filename"]
+    if not target_template.exists():
+        root_fallback = settings.BASE_DIR / fmt["filename"]
+        if root_fallback.exists():
+            target_template = root_fallback
 
     session_id = uuid.uuid4().hex[:8]
-    disk_filename = f"{session_id}_formatted_menu_upload.xlsx"
+    output_filename = fmt["output_filename"]
+    disk_filename = f"{session_id}_{output_filename}"
     output_path = settings.UPLOAD_DIR / disk_filename
 
     if target_template and target_template.exists():
@@ -1958,20 +2147,10 @@ async def generate_sheet_from_items(payload: GenerateSheetPayload):
         if ws.max_row > 1:
             ws.delete_rows(2, ws.max_row - 1)
     else:
-        # Create standard 21-column workbook matching actual_menu_format.xlsx
         wb = openpyxl.Workbook()
         ws = wb.active
-        ws.title = "Sheet1"
-        headers = [
-            "Id", "Name", "Description", "Image", "CategoryId", "SubCategoryId", "UnitId",
-            "Stock", "Price", "Discount", "DiscountType", "AvailableTimeStarts", "AvailableTimeEnds",
-            "Variations", "AddOns", "Attributes", "StoreId", "ModuleId",
-            "Status", "Veg", "Recommended"
-        ]
-        ws.append(headers)
-
-    # Base ID sequence
-    base_id = 10001
+        ws.title = fmt["sheet_name"]
+        ws.append(fmt["headers"])
 
     # Pre-process: Split any items with mixed veg and non-veg variations into distinct items
     raw_item_dicts = []
@@ -1988,9 +2167,6 @@ async def generate_sheet_from_items(payload: GenerateSheetPayload):
     expanded_items = split_mixed_dietary_items(raw_item_dicts)
 
     for idx, item in enumerate(expanded_items):
-        item_id = item.get("id") or (base_id + idx)
-        
-        # Category ID resolution
         cat_id = str(item.get("category_id") or "").strip()
         item_name = str(item.get("name") or "").strip()
         if not cat_id and item_name:
@@ -1998,7 +2174,6 @@ async def generate_sheet_from_items(payload: GenerateSheetPayload):
             if matched_id:
                 cat_id = matched_id
 
-        # Variations JSON serialization with normalized delta pricing
         raw_vars = item.get("variations") or []
         if isinstance(raw_vars, str) and raw_vars.strip().startswith("["):
             try:
@@ -2014,43 +2189,11 @@ async def generate_sheet_from_items(payload: GenerateSheetPayload):
 
         price_val = float(normalized_item_data.get("price", item.get("price", 0.0) or 0.0))
         norm_vars = normalized_item_data.get("variations", [])
-        variations_json = json.dumps(norm_vars, ensure_ascii=False) if norm_vars else "[]"
 
-        # Veg normalization
-        veg_str = "yes" if str(item.get("veg", "yes")).lower() in ["yes", "true", "1", "veg"] else "no"
-
-        # Batch inputs (fallback to payload globals)
-        store_id = item.get("store_id") or payload.global_store_id or 95
-        module_id = item.get("module_id") or payload.global_module_id or 3
-        discount = item.get("discount") if item.get("discount") is not None else (payload.global_discount or 0.0)
-        discount_type = item.get("discount_type") or payload.global_discount_type or "percent"
-        time_starts = item.get("available_time_starts") or payload.global_available_time_starts or "08:00:00"
-        time_ends = item.get("available_time_ends") or payload.global_available_time_ends or "23:55:00"
-
-        # 21-Column Row Tuple matching actual_menu_format.xlsx strictly
-        row_data = [
-            item_id,                             # 1. Id
-            item_name,                           # 2. Name
-            item.get("description") or "",       # 3. Description
-            None,                                # 4. Image (empty cell)
-            cat_id or "0",                       # 5. CategoryId (mapped to Turtu ID)
-            0,                                   # 6. SubCategoryId (strictly 0)
-            None,                                # 7. UnitId (strictly empty cell)
-            0,                                   # 8. Stock (strictly 0)
-            price_val,                           # 9. Price (as per menu)
-            discount,                            # 10. Discount
-            discount_type,                       # 11. DiscountType
-            time_starts,                         # 12. AvailableTimeStarts
-            time_ends,                           # 13. AvailableTimeEnds
-            variations_json,                     # 14. Variations (exact JSON format)
-            "[]",                                # 15. AddOns (strictly "[]")
-            "[]",                                # 16. Attributes (strictly "[]")
-            store_id,                            # 17. StoreId
-            module_id,                           # 18. ModuleId
-            "active",                            # 19. Status
-            veg_str,                             # 20. Veg ("yes" or "no")
-            item.get("recommended") or "no"      # 21. Recommended ("no")
-        ]
+        if format_id == "production_21col":
+            row_data = _build_production_21col_row(idx, item, payload, cat_id, price_val, norm_vars)
+        else:
+            row_data = _build_staging_13col_row(item, payload, cat_id, price_val, norm_vars)
 
         ws.append(row_data)
 
@@ -2065,7 +2208,7 @@ async def generate_sheet_from_items(payload: GenerateSheetPayload):
 
     return FileResponse(
         path=output_path,
-        filename="formatted_menu_upload.xlsx",
+        filename=output_filename,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         background=BackgroundTask(cleanup_exported_file, output_path)
     )
