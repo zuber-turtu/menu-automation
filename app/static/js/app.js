@@ -2620,7 +2620,7 @@ async function generateAndDownloadExcel() {
       const blob = await res.blob();
       const disposition = res.headers.get('Content-Disposition') || '';
       const match = disposition.match(/filename="?([^"]+)"?/i);
-      const downloadName = match ? match[1] : (exportFormat === 'production_21col' ? 'formatted_menu_upload.xlsx' : 'staging_menu_upload.xlsx');
+      const downloadName = match ? match[1] : (exportFormat === 'production_21col' ? 'bulk_menu_upload_format.xlsx' : 'store_menu_upload.xlsx');
 
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement('a');

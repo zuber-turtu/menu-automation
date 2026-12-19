@@ -915,7 +915,7 @@ EXPORT_FORMATS = {
         "label": "Store Import Format (13-Col)",
         "filename": "actual_menu_upload_staging.xlsx",
         "sheet_name": "sample-store-items-sample",
-        "output_filename": "staging_menu_upload.xlsx",
+        "output_filename": "store_menu_upload.xlsx",
         "default": True,
         "headers": [
             "Item Name", "Description", "Category Name", "Price", "Food Type",
@@ -928,7 +928,7 @@ EXPORT_FORMATS = {
         "label": "Bulk Import Format (21-Col)",
         "filename": "actual_menu_format.xlsx",
         "sheet_name": "Sheet1",
-        "output_filename": "formatted_menu_upload.xlsx",
+        "output_filename": "bulk_menu_upload_format.xlsx",
         "default": False,
         "headers": [
             "Id", "Name", "Description", "Image", "CategoryId", "SubCategoryId", "UnitId",
