@@ -19,7 +19,7 @@ app = FastAPI(
 )
 
 SESSION_COOKIE_NAME = "menuflow_session"
-SESSION_TTL_SECONDS = 7 * 24 * 3600  # 7 days
+SESSION_TTL_SECONDS = 7 * 3600  # 7 hours
 _LOGIN_FAILURES: dict[str, list[float]] = {}
 MAX_LOGIN_ATTEMPTS = 5
 LOGIN_WINDOW_SECONDS = 60
